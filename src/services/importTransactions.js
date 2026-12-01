@@ -51,8 +51,9 @@ const BIE_NEW_ASSIGNMENTS = [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 
 const assignmentTitle = (kind, seq) => (kind === 'mini' ? `Mini Project ${seq}` : kind === 'capstone' ? 'Capstone Project' : `HW ${seq}`);
 // Lớp BI cũ chưa có mẫu: theo lớp mới gần nhất cùng chương trình.
 // EBA mặc định 6 buổi, PBM 10 buổi (chủ dự án chốt 13/10/2026; EBA069/070/072/073 trước đây 8 buổi vẫn giữ buổi đã có).
-const OPTIONAL_TEMPLATES = new Set(['EBA-6', 'EBA-8', 'BIE-6', 'PBM-10']); // thiếu trong file giáo trình thì bỏ qua (không dừng nhập)
-const DEFAULT_TEMPLATE = { BIE: 'BIE-8', BIH: 'BIH-20', EBA: 'EBA-6', PBM: 'PBM-10' };
+const OPTIONAL_TEMPLATES = new Set(['EBA-6', 'EBA-8', 'BIE-6', 'PBM-10', 'FSA-4']); // thiếu trong file giáo trình thì bỏ qua (không dừng nhập)
+// FSA: chương trình 4 buổi (chủ dự án chốt 1/12/2026; FSA023 khai giảng 01/12/2026, học Thứ 3–5, đủ 4 buổi)
+const DEFAULT_TEMPLATE = { BIE: 'BIE-8', BIH: 'BIH-20', EBA: 'EBA-6', PBM: 'PBM-10', FSA: 'FSA-4' };
 
 const txt = (v) => {
   if (v == null) return null;
@@ -271,7 +272,9 @@ async function curriculaFromDb(db) {
   const items = await db.all('select curriculum_id, session_no, module from curriculum_items order by curriculum_id, session_no, seq');
   return cur.map((c) => {
     const mine = items.filter((i) => i.curriculum_id === c.id);
-    const sessions = [...new Set(mine.map((i) => i.session_no))].sort((a, b) => a - b);
+    let sessions = [...new Set(mine.map((i) => i.session_no))].sort((a, b) => a - b);
+    // Giáo trình chưa có nội dung từng buổi (vd FSA-4 chỉ có số buổi): vẫn tạo đủ Buổi 1..session_count
+    if (!sessions.length && c.session_count > 0) sessions = Array.from({ length: c.session_count }, (_, i) => i + 1);
     return {
       ...c, items: [], fromDb: true,
       titles: Object.fromEntries(sessions.map((n) => {
