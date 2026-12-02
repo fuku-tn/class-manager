@@ -48,7 +48,7 @@ const DEFAULT_ASSIGNMENTS = {
 };
 // Từ BIE105: 5 HW + Capstone Project (chủ dự án chốt 28/10/2026)
 const BIE_NEW_ASSIGNMENTS = [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 5], ['capstone', 1]];
-// BIH sau BIH106: HW1–HW4 + Mini Project 1–3 + Capstone (chủ dự án chốt 2/12/2026; thứ tự hiển thị: HW1, HW2, HW3, MP1, MP2, HW4, MP3, Capstone)
+// BIH từ BIH106 trở đi: HW1–HW4 + Mini Project 1–3 + Capstone (chủ dự án chốt 2/12/2026; thứ tự hiển thị: HW1, HW2, HW3, MP1, MP2, HW4, MP3, Capstone)
 const BIH_NEW_ASSIGNMENTS = [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['mini', 1], ['mini', 2], ['mini', 3], ['capstone', 1]];
 const assignmentTitle = (kind, seq) => (kind === 'mini' ? `Mini Project ${seq}` : kind === 'capstone' ? 'Capstone Project' : `HW ${seq}`);
 // Lớp BI cũ chưa có mẫu: theo lớp mới gần nhất cùng chương trình.

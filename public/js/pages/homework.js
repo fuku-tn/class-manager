@@ -23,7 +23,7 @@ export async function renderHomework({ cls, state }) {
     get(`${base}/submissions`),
     readOnly ? null : get(`${base}/scores`).catch(() => null),
   ]);
-  data.assignments = sortAssignments(data.assignments, cls);   // HW → Mini Project → Capstone (BIH đến BIH106: HW5 hiện là MP3; BIH sau BIH106: HW1→HW2→HW3→MP1→MP2→HW4→MP3→Capstone)
+  data.assignments = sortAssignments(data.assignments, cls);   // HW → Mini Project → Capstone (BIH trước BIH106: HW5 hiện là MP3; BIH từ BIH106 trở đi: HW1→HW2→HW3→MP1→MP2→HW4→MP3→Capstone)
   const hasScores = !!sc;   // có quyền xem/gõ điểm (kể cả khi lớp chưa có điểm nào — để gõ điểm đầu tiên)
   const scoreOf = new Map((sc?.rows ?? []).map((r) => [r.enrollment_id, r]));   // enrollment_id -> { scores: {assignment_id: {score, module}}, avg }
   const moduleOf = new Map();

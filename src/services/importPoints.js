@@ -53,7 +53,7 @@ function parseScore(raw) {
 const POINT_ALIASES = { BIH: { 'mini:3': { kind: 'hw', seq: 5 } } };
 function applyAlias(short, hw) {
   const prog = /^([A-Z]+)/.exec(short)?.[1];
-  if (bihIsNew(short)) return hw;   // BIH sau BIH106: Mini Project 3 là bài riêng, không lưu vào HW5
+  if (bihIsNew(short)) return hw;   // BIH từ BIH106 trở đi: Mini Project 3 là bài riêng, không lưu vào HW5
   return POINT_ALIASES[prog]?.[`${hw.kind}:${hw.seq}`] ?? hw;
 }
 

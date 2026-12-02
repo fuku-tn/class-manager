@@ -45,8 +45,8 @@ export function openingShift(c) {
 // (giữ tick nộp HW5, tính % HW và tốt nghiệp như HW5, chỉ đổi tên hiển thị). Phải khớp ASSIGNMENT_ALIASES trong src/services/importPoints.js.
 export const ASSIGNMENT_ALIASES = { BIH: { 'hw:5': { kind: 'mini', seq: 3 } } };
 const programOf = (cls) => String(cls?.program || /^([A-Za-z]+)/.exec(String(cls?.short_code ?? ''))?.[1] || '').toUpperCase();
-// Lớp BIH sau BIH106: bộ bài mới (HW1–HW4, MP1–MP3 là bài riêng, Capstone) — khớp bihIsNew trong src/services/scoreModules.js
-export const bihIsNew = (cls) => { const m = /^BIH(\d+)$/.exec(String(cls?.short_code ?? '').toUpperCase()); return !!m && Number(m[1]) > 106; };
+// Lớp BIH từ BIH106 trở đi: bộ bài mới (HW1–HW4, MP1–MP3 là bài riêng, Capstone) — khớp bihIsNew trong src/services/scoreModules.js
+export const bihIsNew = (cls) => { const m = /^BIH(\d+)$/.exec(String(cls?.short_code ?? '').toUpperCase()); return !!m && Number(m[1]) >= 106; };
 // Bài hiển thị: { kind, seq } sau khi đổi theo chương trình (vd BIH hw5 -> mini 3)
 function displayAssignment(a, cls) {
   if (bihIsNew(cls)) return { kind: a.kind, seq: a.seq };   // không còn bí danh HW5 = MP3
@@ -60,7 +60,7 @@ export function assignmentLabel(a, cls, { short = false } = {}) {
 }
 // Sắp cột: HW → Mini Project → Capstone (theo bài hiển thị)
 const KIND_RANK = { hw: 0, mini: 1, capstone: 2 };
-// BIH sau BIH106: thứ tự theo chương trình học — HW1 → HW2 → HW3 → MP1 → MP2 → HW4 → MP3 → Capstone (chủ dự án chốt 2/12/2026)
+// BIH từ BIH106 trở đi: thứ tự theo chương trình học — HW1 → HW2 → HW3 → MP1 → MP2 → HW4 → MP3 → Capstone (chủ dự án chốt 2/12/2026)
 const BIH_NEW_ORDER = ['hw:1', 'hw:2', 'hw:3', 'mini:1', 'mini:2', 'hw:4', 'mini:3', 'capstone:1'];
 export function sortAssignments(list, cls) {
   if (bihIsNew(cls)) {

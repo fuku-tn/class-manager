@@ -43,7 +43,7 @@ const SPECS = {
     ['DATA VISUALIZATION (IBCS STANDARD)', 1, ['hw:4']], ['DATA STORYTELLING & DASHBOARD REPORTING', 1, ['hw:5']], BIE_CAP],
   EBA: [['MATH FUNCTIONS', 0.25, ['hw:1']], ['AGGREGATE & LOGIC FUNCTIONS', 0.25, ['hw:2']], ['TEXT, TIME & LOOKUP FUNCTIONS', 0.25, ['hw:3']],
     ['DATA MANAGEMENT', 0.1, ['hw:4']], ['CAPSTONE PROJECT', 0.15, ['capstone:1']]],
-  // BIH (đến BIH106; lớp sau BIH106 chưa có cấu trúc — xem moduleSpec): Mini Project 3 lưu ở bài HW5 (xem ASSIGNMENT_ALIASES) nên module 7 dùng 'hw:5'. Module 6 và 8 tính theo điểm danh buổi 18 / 20, trọng số 0 (không vào GPA).
+  // BIH (trước BIH106; lớp sau BIH106 chưa có cấu trúc — xem moduleSpec): Mini Project 3 lưu ở bài HW5 (xem ASSIGNMENT_ALIASES) nên module 7 dùng 'hw:5'. Module 6 và 8 tính theo điểm danh buổi 18 / 20, trọng số 0 (không vào GPA).
   BIH: [['DATA TRANSFORMATION', 0.35, ['hw:1', 'hw:2']], ['DATA MODELING & ANALYSIS', 0.2, ['hw:3']], ['DATA VISUALIZATION (IBCS STANDARD)', 0.2, ['mini:1']],
     ['DATA STORYTELLING & DASHBOARD REPORTING', 0.05, ['mini:2']], ['DATA STATISTIC ANALYTICS', 0.05, ['hw:4']],
     ['HR METRIC & WORKFORCE ANALYTICS', 0, [], 18], ['DATA PROBLEM-SOLVING (MECE FRAMEWORK)', 0.05, ['hw:5']],
@@ -55,7 +55,7 @@ function moduleSpec(shortCode) {
   if (!m) return null;
   let key = null;
   if (m[1] === 'BIE' && m[2]) { const n = Number(m[2]); key = n === 104 ? 'BIE104' : n === 107 ? null : n >= 105 ? 'BIE_NEW' : 'BIE_OLD'; }
-  else if (m[1] === 'BIH' && m[2] && Number(m[2]) > 106) key = null;   // BIH sau BIH106: bộ bài mới, chủ dự án chưa đưa trọng số/mẫu Transcript → mỗi bài một module chia đều, Transcript 422
+  else if (m[1] === 'BIH' && m[2] && Number(m[2]) >= 106) key = null;   // BIH từ BIH106 trở đi: bộ bài mới, chủ dự án chưa đưa trọng số/mẫu Transcript → mỗi bài một module chia đều, Transcript 422
   else if (m[1] === 'EBA' || m[1] === 'BIH') key = m[1];
   return key ? SPECS[key].map(([name, weight, parts, session]) => ({ name, weight, parts, session: session ?? null })) : null;
 }

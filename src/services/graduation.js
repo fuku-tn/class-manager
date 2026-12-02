@@ -110,8 +110,8 @@ function buildGraduationRows(data, stats, rules, { gpaMap } = {}) {
 // Kết quả tự đổi khi tick HW / điểm danh đổi (tính lại mỗi lần mở trang); khi admin công bố thì kết quả được chốt vào enrollments.
 const AUTO_MIN_SESSIONS = { 'BIE-8': 6, 'BIE-12': 9, 'BIH-20': 16, 'BIH-11': 9, 'EBA-6': 5, 'EBA-8': 6 };   // EBA-8: lớp EBA thời 8 buổi (EBA069–073), chủ dự án chốt 6 buổi
 const AUTO_SOURCE = { 'BIH-11': 'chủ dự án (chưa có trong Quy định 003/2026)' };
-// Số HW tối đa được xét theo chương trình: BIE, BIH có HW1–HW5 (BIH đến BIH106: HW5 = Mini Project 3); EBA có HW1–HW4 + Capstone.
-// BIH sau BIH106: HW1–HW4 (Mini Project 1–3 là bài riêng, vẫn bắt buộc khi đã giao).
+// Số HW tối đa được xét theo chương trình: BIE, BIH có HW1–HW5 (BIH trước BIH106: HW5 = Mini Project 3); EBA có HW1–HW4 + Capstone.
+// BIH từ BIH106 trở đi: HW1–HW4 (Mini Project 1–3 là bài riêng, vẫn bắt buộc khi đã giao).
 // HW lớn hơn còn sót trong dữ liệu cũ không xét.
 const AUTO_HW_MAX = { BIE: 5, BIH: 5, EBA: 4 };
 const AUTO_HW_MAX_BY_CLASS = { BIE104: 6 };   // BIE104 có 6 HW (HW5 Data Visualization IBCS, HW6 Data Storytelling); từ BIE105 quay lại 5 HW
@@ -129,7 +129,7 @@ function autoRulesFor(cur, shortCode) {
     hw_max: bihIsNew(shortCode) ? 4 : AUTO_HW_MAX_BY_CLASS[String(shortCode ?? '').toUpperCase()] ?? AUTO_HW_MAX[cur.program ?? String(cur.code).split('-')[0]] ?? 5, fixed_hw: AUTO_FIXED_HW[cur.code] ?? null, pass_score: PASS_SCORE };
 }
 
-// Tên bài hiển thị (BIH đến BIH106: HW5 chính là Mini Project 3 — khớp ASSIGNMENT_ALIASES trong public/js/class-filter.mjs; BIH mới không đổi tên)
+// Tên bài hiển thị (BIH trước BIH106: HW5 chính là Mini Project 3 — khớp ASSIGNMENT_ALIASES trong public/js/class-filter.mjs; BIH mới không đổi tên)
 function assignmentName(a, program, shortCode) {
   if (a.kind === 'capstone') return 'Capstone';
   if (String(program ?? '').toUpperCase() === 'BIH' && a.kind === 'hw' && a.seq === 5 && !bihIsNew(shortCode)) return 'MP3';

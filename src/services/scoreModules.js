@@ -1,5 +1,5 @@
-// Lớp BIH sau BIH106 (BIH107 trở đi) dùng bộ bài mới: HW1–HW4, Mini Project 1–3 (MP3 là bài riêng), Capstone — chủ dự án chốt 2/12/2026.
-const bihIsNew = (short) => { const m = /^BIH(\d+)$/.exec(String(short ?? '').toUpperCase()); return !!m && Number(m[1]) > 106; };
+// Lớp BIH từ BIH106 trở đi dùng bộ bài mới: HW1–HW4, Mini Project 1–3 (MP3 là bài riêng), Capstone — chủ dự án chốt 2/12/2026.
+const bihIsNew = (short) => { const m = /^BIH(\d+)$/.exec(String(short ?? '').toUpperCase()); return !!m && Number(m[1]) >= 106; };
 
 // Bảng Module của từng bài (tương đương sheet "Module" / Table_Module trong file "Chấm điểm.xlsx": Course 3 chữ · HW · Module).
 // Khóa theo tên bài NHƯ TRONG EXCEL (trước bí danh): BIH "Mini Project 3" được lưu ở bài HW5 nhưng Module tra theo mini:3.
@@ -13,7 +13,7 @@ const MODULES = {
   // Từ BIE105 trở đi: vẫn 5 HW nhưng đổi nội dung từng bài + Capstone Project
   BIE_NEW: { 'hw:1': 'Business Intelligence Literacy', 'hw:2': 'Data Transformation', 'hw:3': 'Data Modeling', 'hw:4': 'Data Visualization (IBCS)', 'hw:5': 'Data Storytelling', 'capstone:1': 'Project' },
   EBA: { 'hw:1': 'Excel Formulas 1', 'hw:2': 'Excel Formulas 2', 'hw:3': 'Excel Formulas 3', 'hw:4': 'Data Management', 'capstone:1': 'Project' },
-  // BIH SAU BIH106 (chủ dự án chốt 2/12/2026): HW1–HW4 + Mini Project 1–3 + Capstone — Mini Project 3 là bài riêng (KHÔNG còn lưu ở HW5)
+  // BIH TỪ BIH106 TRỞ ĐI (chủ dự án chốt 2/12/2026): HW1–HW4 + Mini Project 1–3 + Capstone — Mini Project 3 là bài riêng (KHÔNG còn lưu ở HW5)
   BIH_NEW: { 'hw:1': 'Business Intelligence Literacy', 'hw:2': 'Data Transformation', 'hw:3': 'Data Model & DAX', 'hw:4': 'Data Statistics', 'mini:1': 'Data Visualization (IBCS)', 'mini:2': 'Data Storytelling & Dashboard Reporting', 'mini:3': 'MECE Framework', 'capstone:1': 'Project' },
   BIH: { 'hw:1': 'Data Transformation', 'hw:2': 'Data Transformation', 'hw:3': 'Data Modeling', 'mini:1': 'Data Visualization', 'mini:2': 'Dashboard Visualization', 'hw:4': 'Data Statistics', 'mini:3': 'Data Problem Solving', 'capstone:1': 'Project' },
 };
