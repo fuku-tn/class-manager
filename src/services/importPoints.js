@@ -2,7 +2,7 @@
 // Chỉ đọc đúng 5 cột này (KHÔNG đọc cột Họ và tên). Ghép theo (mã lớp, mã học viên, HW) với ghi danh/bài tập đã có.
 // Điểm thang 10, lưu riêng ở homework_scores (không đổi trạng thái nộp bài). Bảng Sheet là bản chuẩn: điểm không còn
 // trong Sheet bị xóa (có chốt chặn nếu bỗng xóa quá nhiều).
-const { moduleFor } = require('./scoreModules');
+const { moduleFor, bihIsNew } = require('./scoreModules');
 const POINT_COLUMNS = ['STUDENTID', 'COURSE', 'HW', 'POINT', 'MODULE'];
 const POINT_SYNC_COLUMNS = [...POINT_COLUMNS, 'STUDENT ID'];   // chấp nhận cả "Student ID"
 // Bản sao lưu CSV có thêm cột SOURCE (excel | sharepoint | manual) để khôi phục đúng nguồn/điểm gõ tay; CHỈ đọc khi khôi phục từ CSV (trustSource), không nhận từ Sheet.
@@ -53,6 +53,7 @@ function parseScore(raw) {
 const POINT_ALIASES = { BIH: { 'mini:3': { kind: 'hw', seq: 5 } } };
 function applyAlias(short, hw) {
   const prog = /^([A-Z]+)/.exec(short)?.[1];
+  if (bihIsNew(short)) return hw;   // BIH sau BIH106: Mini Project 3 là bài riêng, không lưu vào HW5
   return POINT_ALIASES[prog]?.[`${hw.kind}:${hw.seq}`] ?? hw;
 }
 

@@ -4,6 +4,7 @@
 // Quy tắc lấy từ Excel gốc (cột ELIGIBLE): chuyên cần ≥ ngưỡng, số bài HW hoàn thành ≥ yêu cầu, có nộp Capstone.
 // Tỉ lệ chuyên cần lấy từ stats.js (công thức chỉ nằm ở đó); ở đây chỉ SO SÁNH với ngưỡng.
 const { PASS_GPA } = require('./gpa');
+const { bihIsNew } = require('./scoreModules');
 const DEFAULT_RULES = { attendance_min: 0.8, hw_pool: null, hw_min: null, capstone: false };
 
 // status: 'none' = chưa có quy định (KHÔNG gợi ý, chỉ đặt kết quả thủ công); 'provisional' = tạm theo Excel cũ; 'confirmed' = admin đã xác nhận.
@@ -109,7 +110,8 @@ function buildGraduationRows(data, stats, rules, { gpaMap } = {}) {
 // Kết quả tự đổi khi tick HW / điểm danh đổi (tính lại mỗi lần mở trang); khi admin công bố thì kết quả được chốt vào enrollments.
 const AUTO_MIN_SESSIONS = { 'BIE-8': 6, 'BIE-12': 9, 'BIH-20': 16, 'BIH-11': 9, 'EBA-6': 5, 'EBA-8': 6 };   // EBA-8: lớp EBA thời 8 buổi (EBA069–073), chủ dự án chốt 6 buổi
 const AUTO_SOURCE = { 'BIH-11': 'chủ dự án (chưa có trong Quy định 003/2026)' };
-// Số HW tối đa được xét theo chương trình: BIE, BIH có HW1–HW5 (BIH: HW5 = Mini Project 3); EBA có HW1–HW4 + Capstone.
+// Số HW tối đa được xét theo chương trình: BIE, BIH có HW1–HW5 (BIH đến BIH106: HW5 = Mini Project 3); EBA có HW1–HW4 + Capstone.
+// BIH sau BIH106: HW1–HW4 (Mini Project 1–3 là bài riêng, vẫn bắt buộc khi đã giao).
 // HW lớn hơn còn sót trong dữ liệu cũ không xét.
 const AUTO_HW_MAX = { BIE: 5, BIH: 5, EBA: 4 };
 const AUTO_HW_MAX_BY_CLASS = { BIE104: 6 };   // BIE104 có 6 HW (HW5 Data Visualization IBCS, HW6 Data Storytelling); từ BIE105 quay lại 5 HW
@@ -123,13 +125,14 @@ function autoRulesFor(cur, shortCode) {
   if (min == null) return null;
   return { status: 'auto', auto: true, curriculum_code: cur.code, source: 'curriculum', min_sessions: min,
     min_sessions_source: AUTO_SOURCE[cur.code] ?? SESSION_RULE_SOURCE, all_assignments: true, capstone: true, attendance_min: null,
-    hw_max: AUTO_HW_MAX_BY_CLASS[String(shortCode ?? '').toUpperCase()] ?? AUTO_HW_MAX[cur.program ?? String(cur.code).split('-')[0]] ?? 5, fixed_hw: AUTO_FIXED_HW[cur.code] ?? null, pass_score: PASS_SCORE };
+    short_code: String(shortCode ?? '').toUpperCase() || null,
+    hw_max: bihIsNew(shortCode) ? 4 : AUTO_HW_MAX_BY_CLASS[String(shortCode ?? '').toUpperCase()] ?? AUTO_HW_MAX[cur.program ?? String(cur.code).split('-')[0]] ?? 5, fixed_hw: AUTO_FIXED_HW[cur.code] ?? null, pass_score: PASS_SCORE };
 }
 
-// Tên bài hiển thị (BIH: HW5 chính là Mini Project 3 — khớp ASSIGNMENT_ALIASES trong public/js/class-filter.mjs)
-function assignmentName(a, program) {
+// Tên bài hiển thị (BIH đến BIH106: HW5 chính là Mini Project 3 — khớp ASSIGNMENT_ALIASES trong public/js/class-filter.mjs; BIH mới không đổi tên)
+function assignmentName(a, program, shortCode) {
   if (a.kind === 'capstone') return 'Capstone';
-  if (String(program ?? '').toUpperCase() === 'BIH' && a.kind === 'hw' && a.seq === 5) return 'MP3';
+  if (String(program ?? '').toUpperCase() === 'BIH' && a.kind === 'hw' && a.seq === 5 && !bihIsNew(shortCode)) return 'MP3';
   return `${a.kind === 'mini' ? 'MP' : 'HW'}${a.seq}`;
 }
 const KIND_RANK = { hw: 0, mini: 1, capstone: 2 };
@@ -149,7 +152,7 @@ function buildAutoRows(data, stats, rules, { scores = data.scores ?? [], program
     base = [...Array.from({ length: rules.fixed_hw }, (_, i) => find('hw', i + 1)), find('capstone', 1)];
   }
   const required = base
-    .map((a) => ({ ...a, name: assignmentName(a, program) }))
+    .map((a) => ({ ...a, name: assignmentName(a, program, rules.short_code) }))
     .sort((a, b) => {
       const ra = a.name.startsWith('MP') ? 1 : KIND_RANK[a.kind]; const rb = b.name.startsWith('MP') ? 1 : KIND_RANK[b.kind];
       return ra - rb || Number(a.name.replace(/\D/g, '') || 0) - Number(b.name.replace(/\D/g, '') || 0);

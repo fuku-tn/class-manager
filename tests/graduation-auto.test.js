@@ -27,7 +27,7 @@ before(async () => {
   await t.db.run("insert into curricula (code, program, name, session_count) values ('BIH-11','BIH','BIH 11 buổi',11)");
   const cur = (await t.db.one("select id from curricula where code = 'BIH-11'")).id;
   classId = (await admin.post('/api/classes', { code: 'P2.BIH.P950.HY.EE.010126', session_count: 10, hw_count: 5 })).body.id;
-  await t.db.run("update classes set curriculum_id = $1, short_code = 'BIH950', program = 'BIH', start_date = '2026-01-01', end_date = '2026-02-01' where id = $2", [cur, classId]);
+  await t.db.run("update classes set curriculum_id = $1, short_code = 'BIH050', program = 'BIH', start_date = '2026-01-01', end_date = '2026-02-01' where id = $2", [cur, classId]);
   await admin.put(`/api/users/${gvId}/classes`, { class_ids: [classId] });
   for (const [c, n] of [['A1', 'An'], ['B1', 'Bình'], ['C1', 'Chi']]) await admin.post(`${base()}/students`, { student_code: c, full_name: n });
   enr = Object.fromEntries((await admin.get(`${base()}/students`)).body.map((s) => [s.student_code, s.id]));
