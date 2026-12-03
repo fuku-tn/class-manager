@@ -12,7 +12,7 @@ const dryRun = process.argv.includes('--dry-run');
   try {
     const r = await fillAbsentRecent(db, { days: 100000, dryRun });
     const total = r.changed.reduce((n, x) => n + x.inserted, 0);
-    console.log(`${dryRun ? 'CHẠY THỬ' : 'ĐÃ GHI'}: ${total} ô Vắng ở ${r.changed.length}/${r.classes} lớp`);
+    console.log(`${dryRun ? 'CHẠY THỬ' : 'ĐÃ GHI'}: ${total} ô Vắng ở ${r.changed.length} lớp (chỉ buổi đã yên ≥ 6 giờ)`);
     for (const x of r.changed) console.log(`  ${x.short_code ?? x.class_id}: ${x.inserted}`);
     if (!dryRun && total) {
       const dir = path.join(__dirname, '..', 'private-data', 'backups', 'auto-absent');

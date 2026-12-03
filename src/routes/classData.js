@@ -13,7 +13,6 @@ const { makeupsFor } = require('../services/makeup');
 const { absencesFor } = require('../services/absence');
 const { TIMING_SQL, PHASE_DATES_SQL } = require('../services/timing');
 const gradSync = require('../services/graduationSync');
-const autoAbsent = require('../services/autoAbsent');
 
 const MODES = ['Online', 'Offline', 'Hybrid'];
 const COURSE_STATUS = ['active', 'deferred', 'dropped', 'completed'];
@@ -508,7 +507,6 @@ module.exports = (db) => {
     });
 
     if (out.conflict) return conflict(res, out.conflict.updated_by_name, cellView(out.conflict));
-    await autoAbsent.safe(autoAbsent.fillAbsent(db, req.cls.id));   // điểm danh sang buổi mới → buổi trước đã xong: ô trống ghi Vắng
     await realtime.publish(req.cls.id, { kind: 'attendance' });
     await gradSync.safe(gradSync.syncClass(db, req.cls.id));   // lớp đã qua giai đoạn chấm bài: lưu kết quả tốt nghiệp theo dữ liệu mới
     res.json({ ok: true, cell: out.cell, ...(await snapshot(req.cls.id, e.id, s.id)) });
@@ -527,7 +525,6 @@ module.exports = (db) => {
       await t.run('update sessions set held = true where id = $1', [s.id]);
       return n;
     });
-    await autoAbsent.safe(autoAbsent.fillAbsent(db, req.cls.id));
     await realtime.publish(req.cls.id, { kind: 'attendance' });
     await gradSync.safe(gradSync.syncClass(db, req.cls.id));   // lớp đã qua giai đoạn chấm bài: lưu kết quả tốt nghiệp theo dữ liệu mới
     res.json({ created });
