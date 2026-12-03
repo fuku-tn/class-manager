@@ -11,6 +11,7 @@ const { importSchedule } = require('../services/importSchedule');
 const { refreshSchedule } = require('../services/scheduleRules');
 const { importAbsences } = require('../services/absence');
 const gradSync = require('../services/graduationSync');
+const autoAbsent = require('../services/autoAbsent');
 const { importScoreFiles, SCORE_FILE_COLUMNS } = require('../services/importScoreFiles');
 
 // Tab COURSE của Google Sheet dùng tên cột "START DATE"/"EXPECTED END DATE" (Excel/Power Query đổi thành STARTDATE/ENDDATE).
@@ -150,6 +151,12 @@ module.exports = (db) => {
         || (brief.deferred_from_sheet ?? 0) + (brief.reactivated_from_sheet ?? 0) + (brief.sheet_status_changes ?? 0) + (brief.moved_to_potential ?? 0) > 0;
       await refreshSchedule(db);   // lớp mới / đổi ngày khai giảng → lịch giảng dạy khớp lại ngay
       await gradSync.safe(gradSync.syncRecent(db));   // lớp vừa qua giai đoạn chấm bài → lưu kết quả tốt nghiệp
+      // Buổi đã học xong + đã điểm danh xong (vd lớp vừa qua buổi cuối): ô trống ghi Vắng (chủ dự án chốt 3/12/2026)
+      const aa = await autoAbsent.safe(autoAbsent.fillAbsentRecent(db));
+      if (aa.changed?.length) {
+        brief.auto_absent = aa.changed.reduce((n, x) => n + x.inserted, 0);
+        await realtime.publishMany(aa.changed.map((x) => ({ classId: x.class_id, payload: { kind: 'attendance' } })));
+      }
       if (changed) await realtime.publishMany(class_ids.flatMap((classId) => [{ classId, payload: { kind: 'attendance' } }]));
       await log(true, brief, null);
       res.json({ ok: true, ...brief, changed });
