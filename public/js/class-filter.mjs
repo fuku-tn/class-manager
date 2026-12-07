@@ -49,7 +49,7 @@ const programOf = (cls) => String(cls?.program || /^([A-Za-z]+)/.exec(String(cls
 export const bihIsNew = (cls) => { const m = /^BIH(\d+)$/.exec(String(cls?.short_code ?? '').toUpperCase()); return !!m && Number(m[1]) >= 106; };
 // Bài hiển thị: { kind, seq } sau khi đổi theo chương trình (vd BIH hw5 -> mini 3)
 function displayAssignment(a, cls) {
-  if (bihIsNew(cls)) return { kind: a.kind, seq: a.seq };   // không còn bí danh HW5 = MP3
+  if (bihOwnMini3(cls)) return { kind: a.kind, seq: a.seq };   // không còn bí danh HW5 = MP3
   return ASSIGNMENT_ALIASES[programOf(cls)]?.[`${a.kind}:${a.seq}`] ?? { kind: a.kind, seq: a.seq };
 }
 // Tên ngắn trên tiêu đề cột: HW2 · MP1 · Capstone (short = true: CP cho biểu đồ)
@@ -60,7 +60,9 @@ export function assignmentLabel(a, cls, { short = false } = {}) {
 }
 // Sắp cột: HW → Mini Project → Capstone (theo bài hiển thị)
 const KIND_RANK = { hw: 0, mini: 1, capstone: 2 };
-// BIH từ BIH106 trở đi: thứ tự theo chương trình học — HW1 → HW2 → HW3 → MP1 → MP2 → HW4 → MP3 → Capstone (chủ dự án chốt 2/12/2026)
+// Lớp BIH có Mini Project 3 là bài riêng: từ BIH106 trở đi và riêng BIH103 (không còn bí danh HW5 = MP3)
+export const bihOwnMini3 = (cls) => bihIsNew(cls) || String(cls?.short_code ?? '').toUpperCase() === 'BIH103';
+// BIH sau BIH106: thứ tự theo chương trình học — HW1 → HW2 → HW3 → MP1 → MP2 → HW4 → MP3 → Capstone (chủ dự án chốt 2/12/2026)
 const BIH_NEW_ORDER = ['hw:1', 'hw:2', 'hw:3', 'mini:1', 'mini:2', 'hw:4', 'mini:3', 'capstone:1'];
 export function sortAssignments(list, cls) {
   if (bihIsNew(cls)) {

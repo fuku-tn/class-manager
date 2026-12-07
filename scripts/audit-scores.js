@@ -12,7 +12,7 @@ const { openDb } = require('../src/db');
 const { resolveScoreFiles } = require('../src/services/importScoreFiles');
 const { applyAlias } = require('../src/services/importPoints');
 const { parseCsv } = require('../src/services/backup');
-const { moduleFor, bihIsNew } = require('../src/services/scoreModules');
+const { moduleFor, bihOwnMini3 } = require('../src/services/scoreModules');
 const { snapshotScores, readPointsCsv } = require('../src/services/pointsExcel');
 
 const args = process.argv.slice(2);
@@ -71,7 +71,7 @@ async function moduleCheck(db) {
   for (const r of rows) {
     if (onlyClasses && !onlyClasses.includes(r.short_code)) continue;
     if (!inTable(r.short_code)) { noRule++; continue; }
-    const al = /^BIH/.test(r.short_code) && !bihIsNew(r.short_code) && r.kind === 'hw' && r.seq === 5 ? { kind: 'mini', seq: 3 } : { kind: r.kind, seq: r.seq };   // BIH trước BIH106: bài lưu HW5 = Mini Project 3 của Excel
+    const al = /^BIH/.test(r.short_code) && !bihOwnMini3(r.short_code) && r.kind === 'hw' && r.seq === 5 ? { kind: 'mini', seq: 3 } : { kind: r.kind, seq: r.seq };   // BIH trước BIH106: bài lưu HW5 = Mini Project 3 của Excel
     const want = moduleFor(r.short_code, al.kind, al.seq);
     if (!r.module) { missing++; perClass.set(r.short_code, (perClass.get(r.short_code) ?? 0) + 1); }
     else if (want && r.module !== want) { wrong++; const k = `${r.short_code.slice(0, 3)} ${al.kind}${al.seq}: app "${r.module}" ≠ bảng "${want}"`; combos.set(k, (combos.get(k) ?? 0) + 1); }

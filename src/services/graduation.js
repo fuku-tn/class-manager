@@ -4,7 +4,7 @@
 // Quy tắc lấy từ Excel gốc (cột ELIGIBLE): chuyên cần ≥ ngưỡng, số bài HW hoàn thành ≥ yêu cầu, có nộp Capstone.
 // Tỉ lệ chuyên cần lấy từ stats.js (công thức chỉ nằm ở đó); ở đây chỉ SO SÁNH với ngưỡng.
 const { PASS_GPA } = require('./gpa');
-const { bihIsNew } = require('./scoreModules');
+const { bihIsNew, bihOwnMini3 } = require('./scoreModules');
 const DEFAULT_RULES = { attendance_min: 0.8, hw_pool: null, hw_min: null, capstone: false };
 
 // status: 'none' = chưa có quy định (KHÔNG gợi ý, chỉ đặt kết quả thủ công); 'provisional' = tạm theo Excel cũ; 'confirmed' = admin đã xác nhận.
@@ -132,7 +132,7 @@ function autoRulesFor(cur, shortCode) {
 // Tên bài hiển thị (BIH trước BIH106: HW5 chính là Mini Project 3 — khớp ASSIGNMENT_ALIASES trong public/js/class-filter.mjs; BIH mới không đổi tên)
 function assignmentName(a, program, shortCode) {
   if (a.kind === 'capstone') return 'Capstone';
-  if (String(program ?? '').toUpperCase() === 'BIH' && a.kind === 'hw' && a.seq === 5 && !bihIsNew(shortCode)) return 'MP3';
+  if (String(program ?? '').toUpperCase() === 'BIH' && a.kind === 'hw' && a.seq === 5 && !bihOwnMini3(shortCode)) return 'MP3';
   return `${a.kind === 'mini' ? 'MP' : 'HW'}${a.seq}`;
 }
 const KIND_RANK = { hw: 0, mini: 1, capstone: 2 };

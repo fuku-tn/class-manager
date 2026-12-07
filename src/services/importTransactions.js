@@ -40,6 +40,8 @@ const KNOWN_TEMPLATES = {
 // SCA, PBM: 4 HW (chủ dự án chốt 22/10/2026); BIE107 (BIE-6): HW1, HW2, Mini Project 1; EBA (mọi lớp): 4 HW + 1 Capstone Project (chốt 24/10/2026);
 // BIE104: 6 HW (chốt 28/10/2026). Tra theo mã lớp trước, rồi giáo trình, rồi chương trình.
 const DEFAULT_ASSIGNMENTS = {
+  // BIH103 (chủ dự án chốt 7/12/2026): HW1–HW5 + Mini Project 1–3 + Capstone
+  BIH103: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 5], ['mini', 1], ['mini', 2], ['mini', 3], ['capstone', 1]],
   BIE104: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 5], ['hw', 6]],
   'BIE-6': [['hw', 1], ['hw', 2], ['mini', 1]],
   SCA: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4]],
