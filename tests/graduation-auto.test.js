@@ -159,6 +159,8 @@ test('EBA: luôn bắt buộc đủ HW1–HW4 + Capstone (EBA-8: HW1–HW3), k�
   const rules = grad.autoRulesFor({ code: 'EBA-6', program: 'EBA' });
   assert.deepEqual([rules.min_sessions, rules.fixed_hw], [5, 4]);
   assert.deepEqual([grad.autoRulesFor({ code: 'EBA-8', program: 'EBA' }).min_sessions, grad.autoRulesFor({ code: 'EBA-8', program: 'EBA' }).fixed_hw], [6, 3]);
+  const ai = grad.autoRulesFor({ code: 'EBA-8AI', program: 'EBA' }, 'EBA129');   // EBA từ EBA129: 8 buổi, tối thiểu 6, đủ HW1–HW4 + Capstone
+  assert.deepEqual([ai.min_sessions, ai.fixed_hw, ai.hw_max], [6, 4, 4]);
   const data = {
     assignments: [{ id: 1, kind: 'hw', seq: 1, collected: true }, { id: 2, kind: 'hw', seq: 2, collected: false }, { id: 9, kind: 'capstone', seq: 1, collected: true }],
     submissions: [{ enrollment_id: 10, assignment_id: 1, status: 'submitted' }, { enrollment_id: 10, assignment_id: 9, status: 'submitted' }],

@@ -55,9 +55,13 @@ const BIH_NEW_ASSIGNMENTS = [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['mini'
 const assignmentTitle = (kind, seq) => (kind === 'mini' ? `Mini Project ${seq}` : kind === 'capstone' ? 'Capstone Project' : `HW ${seq}`);
 // Lớp BI cũ chưa có mẫu: theo lớp mới gần nhất cùng chương trình.
 // EBA mặc định 6 buổi, PBM 10 buổi (chủ dự án chốt 13/10/2026; EBA069/070/072/073 trước đây 8 buổi vẫn giữ buổi đã có).
-const OPTIONAL_TEMPLATES = new Set(['EBA-6', 'EBA-8', 'BIE-6', 'PBM-10', 'FSA-4']); // thiếu trong file giáo trình thì bỏ qua (không dừng nhập)
+const OPTIONAL_TEMPLATES = new Set(['EBA-6', 'EBA-8', 'EBA-8AI', 'BIE-6', 'PBM-10', 'FSA-4']); // thiếu trong file giáo trình thì bỏ qua (không dừng nhập)
 // FSA: chương trình 4 buổi (chủ dự án chốt 1/12/2026; FSA023 khai giảng 01/12/2026, học Thứ 3–5, đủ 4 buổi)
 const DEFAULT_TEMPLATE = { BIE: 'BIE-8', BIH: 'BIH-20', EBA: 'EBA-6', PBM: 'PBM-10', FSA: 'FSA-4' };
+
+// EBA từ EBA129 trở đi: 8 buổi, buổi 7–8 là "AI Application", bài tập giữ HW1–HW4 + Capstone (chủ dự án chốt 12/12/2026).
+const templateFor = (short, program) => KNOWN_TEMPLATES[short]
+  ?? (program === 'EBA' && Number(short.slice(3)) >= 129 ? 'EBA-8AI' : DEFAULT_TEMPLATE[program] ?? null);
 
 const txt = (v) => {
   if (v == null) return null;
@@ -150,7 +154,7 @@ function parseCourse(ws) {
       start_date: isoDate(r.STARTDATE), end_date: isoDate(r.ENDDATE),
       next_short_code: txt(r['NEXT COURSE'])?.toUpperCase() ?? null,
       days_of_week: txt(r['DAYS OF WEEK'])?.toUpperCase().slice(0, 20) ?? null,
-      template: KNOWN_TEMPLATES[short] ?? DEFAULT_TEMPLATE[program] ?? null,
+      template: templateFor(short, program),
       template_known: short in KNOWN_TEMPLATES,
     };
   });
