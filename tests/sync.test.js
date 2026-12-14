@@ -266,3 +266,24 @@ test('tab COURSE: đọc cột DAYS OF WEEK (thứ học), không đọc cột t
   const { formatDays } = await import('../public/js/class-filter.mjs');
   assert.deepEqual(['24', '78', '35', '8', 'S78', '', null].map(formatDays), ['T2, T4', 'T7, CN', 'T3, T5', 'CN', 'T7, CN (sáng)', '', '']);
 });
+
+test('đồng bộ: SĐT và email theo Sheet; ô trống hoặc giá trị hỏng thì giữ; đổi quá nhiều một lượt thì bỏ riêng phần liên hệ', async () => {
+  const mk = (i, email, phone) => [`P.6${String(i).padStart(3, '0')}`, 'CL', `Người ${i}`, email, phone, 'BIE104', 'Online', 'Male', null, 'Form'];
+  const get = (code) => t.db.one('select email, phone from students where student_code = $1', [code]);
+  assert.equal((await post({ transactions: tx(mk(1, 'cu@x.com', '0911111111')) })).status, 200);
+  let r = await post({ transactions: tx(mk(1, 'moi@x.com', '0922222222')) });
+  assert.deepEqual([r.body.contacts_updated, r.body.changed], [1, true]);
+  assert.deepEqual(await get('P.6001'), { email: 'moi@x.com', phone: '0922222222' });
+  r = await post({ transactions: tx(mk(1, null, '123')) });
+  assert.equal(r.body.contacts_updated, 0);
+  assert.deepEqual(await get('P.6001'), { email: 'moi@x.com', phone: '0922222222' });
+  r = await post({ transactions: tx(mk(1, 'khong-phai-email', null)) });
+  assert.deepEqual(await get('P.6001'), { email: 'moi@x.com', phone: '0922222222' });
+  const many = (p, len = 101) => tx(mk(1, 'moi@x.com', '0922222222'), ...Array.from({ length: len }, (_, i) => mk(100 + i, `n${i}@x.com`, p + String(i).padStart(3, '0'))));
+  assert.equal((await post({ transactions: many('0933000', 60) })).status, 200);   // thêm làm hai đợt: không chạm chốt chặn thêm ghi danh
+  assert.equal((await post({ transactions: many('0933000') })).status, 200);
+  r = await post({ transactions: many('0944000') });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.contacts_blocked, r.body.contacts_updated], [101, 0]);
+  assert.equal((await get('P.6100')).phone, '0933000000');
+});

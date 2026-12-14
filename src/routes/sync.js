@@ -148,7 +148,7 @@ module.exports = (db) => {
         brief.form = await applyForms(db, form);
       }
       const changed = Object.values(brief.added ?? {}).some((n) => n > 0)
-        || (brief.deferred_from_sheet ?? 0) + (brief.reactivated_from_sheet ?? 0) + (brief.sheet_status_changes ?? 0) + (brief.moved_to_potential ?? 0) > 0;
+        || (brief.deferred_from_sheet ?? 0) + (brief.reactivated_from_sheet ?? 0) + (brief.sheet_status_changes ?? 0) + (brief.moved_to_potential ?? 0) + (brief.contacts_updated ?? 0) > 0;
       await refreshSchedule(db);   // lớp mới / đổi ngày khai giảng → lịch giảng dạy khớp lại ngay
       await gradSync.safe(gradSync.syncRecent(db));   // lớp vừa qua giai đoạn chấm bài → lưu kết quả tốt nghiệp
       // Buổi đã học xong + đã điểm danh xong (vd lớp vừa qua buổi cuối): ô trống ghi Vắng (chủ dự án chốt 3/12/2026)

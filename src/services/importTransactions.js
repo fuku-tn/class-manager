@@ -454,13 +454,30 @@ async function importTransactions(db, { transactionsFile, curriculumFile, dryRun
 
       // 4) Học viên
       const st = parsed.students;
+      // Đồng bộ: SĐT/email theo Sheet như họ tên (chủ dự án chốt 14/12/2026). Ô trống hoặc giá trị hỏng thì giữ giá trị cũ.
+      // Chốt chặn: một lượt tự động đổi liên hệ quá max(100, 5%) học viên (dấu hiệu Sheet lệch dòng) thì bỏ riêng phần này và báo.
+      let takeSheetContacts = false;
+      if (preserveManual) {
+        for (const s of st) {
+          if (s.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) s.email = null;
+          if (s.phone && s.phone.length < 9) s.phone = null;
+        }
+        const n = (await t.one(
+          `select count(*)::int n from students s join unnest($1::text[], $2::text[], $3::text[]) as v(code, email, phone) on v.code = s.student_code
+            where (v.email is not null and s.email is not null and v.email <> s.email) or (v.phone is not null and s.phone is not null and v.phone <> s.phone)`,
+          [st.map((s) => s.student_code), st.map((s) => s.email), st.map((s) => s.phone)])).n;
+        takeSheetContacts = !guard || n <= Math.max(GUARD_MIN, Math.ceil(st.length * GUARD_RATIO));
+        summary.contacts_updated = takeSheetContacts ? n : 0;
+        if (!takeSheetContacts) summary.contacts_blocked = n;
+      }
+      const contact = (col) => (takeSheetContacts ? `${col} = coalesce(excluded.${col}, students.${col})` : `${col} = coalesce(students.${col}, excluded.${col})`);
       const studentRows = await t.all(
         `insert into students (student_code, full_name, email, phone, gender)
          select * from unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
          on conflict (student_code) do update set ${preserveManual
     ? `full_name = case when excluded.full_name is null or excluded.full_name = excluded.student_code
                             then students.full_name else excluded.full_name end,
-             email = coalesce(students.email, excluded.email), phone = coalesce(students.phone, excluded.phone),
+             ${contact('email')}, ${contact('phone')},
              gender = coalesce(students.gender, excluded.gender)`
     : `full_name = coalesce(excluded.full_name, students.full_name), email = coalesce(excluded.email, students.email),
              phone = coalesce(excluded.phone, students.phone), gender = coalesce(excluded.gender, students.gender)`}
