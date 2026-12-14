@@ -63,6 +63,9 @@ const DEFAULT_TEMPLATE = { BIE: 'BIE-8', BIH: 'BIH-20', EBA: 'EBA-6', PBM: 'PBM-
 const templateFor = (short, program) => KNOWN_TEMPLATES[short]
   ?? (program === 'EBA' && Number(short.slice(3)) >= 129 ? 'EBA-8AI' : DEFAULT_TEMPLATE[program] ?? null);
 
+// Lớp học ít buổi hơn giáo trình (chỉ số buổi điểm danh; giáo trình, bài tập, quy tắc tốt nghiệp giữ nguyên). BIE109: 6 buổi (chủ dự án chốt 14/12/2026).
+const SESSION_LIMITS = { BIE109: 6 };
+
 const txt = (v) => {
   if (v == null) return null;
   const s = String(v).trim();
@@ -421,7 +424,16 @@ async function importTransactions(db, { transactionsFile, curriculumFile, dryRun
       for (const c of classes) {
         const cur = c.template && byCode.get(c.template);
         if (!cur) continue;
-        for (const [n, title] of Object.entries(cur.titles)) { ses.c.push(classId.get(c.short_code)); ses.n.push(Number(n)); ses.title.push(title); }
+        for (const [n, title] of Object.entries(cur.titles)) {
+          if (Number(n) > (SESSION_LIMITS[c.short_code] ?? Infinity)) continue;
+          ses.c.push(classId.get(c.short_code)); ses.n.push(Number(n)); ses.title.push(title);
+        }
+      }
+      // Buổi vượt giới hạn còn sót (tạo trước khi đặt giới hạn) được gỡ, chỉ khi chưa có ô điểm danh nào
+      for (const c of classes) {
+        if (SESSION_LIMITS[c.short_code] && classId.get(c.short_code)) await t.run(
+          'delete from sessions s where s.class_id = $1 and s.session_no > $2 and not exists (select 1 from attendance a where a.session_id = s.id)',
+          [classId.get(c.short_code), SESSION_LIMITS[c.short_code]]);
       }
       if (ses.c.length) await t.run(
         `insert into sessions (class_id, session_no, title) select * from unnest($1::bigint[], $2::int[], $3::text[])

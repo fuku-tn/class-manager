@@ -146,14 +146,15 @@ test('đổi ngày khai giảng của lớp trên web → lịch dự kiến t�
 
 test('Calendar mới có vài buổi đầu → sinh nối tiếp các buổi còn thiếu theo thứ học (đến Bế giảng)', async () => {
   await t.db.run('delete from teaching_schedule');
-  const e = (await admin.post('/api/classes', { code: 'P5.PBM.P922.HY.MM.311026', session_count: 10, start_date: '2026-10-31' })).body.id;
-  await t.db.run("update classes set short_code = 'PBM922', program = 'PBM', days_of_week = 'S78', shift = 'morning', end_date = '2026-11-29' where id = $1", [e]);
-  const r = await post([row('2026-10-31', 'S', 'PBM922', 'Sale Analysis', 1, 'Khai giảng'), row('2026-11-01', 'S', 'PBM922', 'Sale Analysis', 2), row('2026-11-07', 'S', 'PBM922', 'Sale Analysis', 3)]);
+  const D = (n) => addDays(lastMonday(), 5 + n);   // Thứ 7 của tuần này: ngày tương đối để test không hết hạn
+  const e = (await admin.post('/api/classes', { code: 'P5.PBM.P922.HY.MM.311026', session_count: 10, start_date: D(0) })).body.id;
+  await t.db.run("update classes set short_code = 'PBM922', program = 'PBM', days_of_week = 'S78', shift = 'morning', end_date = $2 where id = $1", [e, D(29)]);
+  const r = await post([row(D(0), 'S', 'PBM922', 'Sale Analysis', 1, 'Khai giảng'), row(D(1), 'S', 'PBM922', 'Sale Analysis', 2), row(D(7), 'S', 'PBM922', 'Sale Analysis', 3)]);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const got = await t.db.all("select session_date::text d, session_no n, note, instructor i from teaching_schedule where short_code = 'PBM922' order by session_no");
-  assert.deepEqual(got.map((x) => [x.n, x.d]), [[1, '2026-10-31'], [2, '2026-11-01'], [3, '2026-11-07'], [4, '2026-11-08'], [5, '2026-11-14'], [6, '2026-11-15'], [7, '2026-11-21'], [8, '2026-11-22'], [9, '2026-11-28'], [10, '2026-11-29']]);
+  assert.deepEqual(got.map((x) => [x.n, x.d]), [[1, D(0)], [2, D(1)], [3, D(7)], [4, D(8)], [5, D(14)], [6, D(15)], [7, D(21)], [8, D(22)], [9, D(28)], [10, D(29)]]);
   assert.deepEqual([got[9].note, got[3].i, got[8].i], ['Bế giảng', 'Bùi Trường Sơn', 'Phạm Hoài An']);   // buổi 9–10 PBM → Phạm Hoài An
-  await post([row('2026-10-31', 'S', 'PBM922', 'Sale Analysis', 1, 'Khai giảng'), row('2026-11-01', 'S', 'PBM922', 'Sale Analysis', 2), row('2026-11-07', 'S', 'PBM922', 'Sale Analysis', 3)]);
+  await post([row(D(0), 'S', 'PBM922', 'Sale Analysis', 1, 'Khai giảng'), row(D(1), 'S', 'PBM922', 'Sale Analysis', 2), row(D(7), 'S', 'PBM922', 'Sale Analysis', 3)]);
   assert.equal((await t.db.all("select 1 from teaching_schedule where short_code = 'PBM922'")).length, 10);   // chạy lại không nhân đôi
 });
 

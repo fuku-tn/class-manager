@@ -205,6 +205,21 @@ test('giáo trình mặc định: EBA trước EBA129 6 buổi, từ EBA129 8 bu
   assert.deepEqual(await n('BIE068'), { n: 12, cur: 'BIE-12' });
 });
 
+test('riêng BIE109 chỉ có 6 buổi điểm danh (giáo trình 8 buổi); buổi dư chưa điểm danh được gỡ, lớp BIE khác giữ 8 buổi', async () => {
+  await t.db.run("insert into curricula (code, program, name, session_count) values ('BIE-8','BIE','BIE 8 buổi',8) on conflict (code) do nothing");
+  await t.db.run("insert into curriculum_items (curriculum_id, session_no, seq) select c.id, n, 1 from curricula c cross join generate_series(1, 8) n where c.code = 'BIE-8' on conflict do nothing");
+  const course = { headers: ['COURSE', 'COURSE ID', 'STARTDATE', 'ENDDATE'], rows: [
+    ['BIE109', 'P2.BIE.B109.HY.AE.191126', '2026-11-19', '2026-12-17'], ['BIE110', 'P2.BIE.P110.HY.AE.191126', '2026-11-19', '2026-12-17']] };
+  const mk = (id, c) => [id, 'CS', `Người ${id}`, `${id.replace(/\W/g, '')}@x.com`, '0906666666', c, 'Online', 'Male', null, 'Form'];
+  const body = { transactions: tx(mk('P.8101', 'BIE109'), mk('P.8102', 'BIE110')), course };
+  const n = async (short) => (await t.db.one('select count(*)::int n from sessions s join classes c on c.id = s.class_id where c.short_code = $1', [short])).n;
+  assert.equal((await post(body)).status, 200);
+  assert.deepEqual([await n('BIE109'), await n('BIE110')], [6, 8]);
+  await t.db.run("insert into sessions (class_id, session_no, title) select id, 7, 'Buổi 7' from classes where short_code = 'BIE109'");
+  assert.equal((await post(body)).status, 200);
+  assert.equal(await n('BIE109'), 6);
+});
+
 test('STATUS: "Chưa thanh toán" (PERSONAL) không có trong danh sách/điểm danh mà vào Potential; thanh toán xong thì vào lớp; ghi lại lịch sử đổi trạng thái; không có số tiền', async () => {
   const course = { headers: ['COURSE', 'COURSE ID', 'STARTDATE', 'ENDDATE'], rows: [['PAY101', 'P1.EBA.P101.ON.EE.150126', '2026-12-01', '2026-12-30']] };
   const r = (id, status) => [id, 'CP', `Người ${id}`, `${id.replace(/\W/g, '')}@x.com`, '0905555555', 'PAY101', 'Online', 'Male', status, 'Form'];
