@@ -43,6 +43,8 @@ const DEFAULT_ASSIGNMENTS = {
   // BIH103 (chủ dự án chốt 7/12/2026): HW1–HW5 + Mini Project 1–3 + Capstone
   BIH103: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 5], ['mini', 1], ['mini', 2], ['mini', 3], ['capstone', 1]],
   BIE104: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4], ['hw', 5], ['hw', 6]],
+  // BIE109 (chủ dự án chốt 14/12/2026): chỉ HW1, HW2 + 1 Project
+  BIE109: [['hw', 1], ['hw', 2], ['capstone', 1]],
   'BIE-6': [['hw', 1], ['hw', 2], ['mini', 1]],
   SCA: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4]],
   PBM: [['hw', 1], ['hw', 2], ['hw', 3], ['hw', 4]],
@@ -65,6 +67,8 @@ const templateFor = (short, program) => KNOWN_TEMPLATES[short]
 
 // Lớp học ít buổi hơn giáo trình (chỉ số buổi điểm danh; giáo trình, bài tập, quy tắc tốt nghiệp giữ nguyên). BIE109: 6 buổi (chủ dự án chốt 14/12/2026).
 const SESSION_LIMITS = { BIE109: 6 };
+// Lớp chỉ có đúng các bài trong DEFAULT_ASSIGNMENTS theo mã lớp: cột dư (chưa có tick/điểm nào) được gỡ khi đồng bộ.
+const EXACT_ASSIGNMENTS = new Set(['BIE109']);
 
 const txt = (v) => {
   if (v == null) return null;
@@ -451,6 +455,14 @@ async function importTransactions(db, { transactionsFile, curriculumFile, dryRun
       if (da.c.length) await t.run(
         `insert into assignments (class_id, kind, seq, title) select * from unnest($1::bigint[], $2::text[], $3::int[], $4::text[])
          on conflict (class_id, kind, seq) do nothing`, [da.c, da.kind, da.seq, da.title]);
+      for (const c of classes) {
+        if (!EXACT_ASSIGNMENTS.has(c.short_code) || !classId.get(c.short_code)) continue;
+        await t.run(
+          `delete from assignments a where a.class_id = $1 and not (a.kind || ':' || a.seq = any($2::text[]))
+             and not exists (select 1 from submissions s where s.assignment_id = a.id)
+             and not exists (select 1 from homework_scores h where h.assignment_id = a.id)`,
+          [classId.get(c.short_code), DEFAULT_ASSIGNMENTS[c.short_code].map(([kind, seq]) => `${kind}:${seq}`)]);
+      }
 
       // 4) Học viên
       const st = parsed.students;

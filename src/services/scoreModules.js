@@ -43,6 +43,7 @@ function hwCountFor(short) {
   const m = /^([A-Z]+)(\d+)?/.exec(String(short ?? '').toUpperCase());
   if (!m || !['BIE', 'BIH'].includes(m[1])) return null;
   if (bihIsNew(short)) return 4;   // BIH mới: HW1–HW4
+  if (m[1] === 'BIE' && Number(m[2]) === 109) return 2;   // BIE109: chỉ HW1, HW2
   return m[1] === 'BIE' && Number(m[2]) === 104 ? 6 : 5;
 }
 

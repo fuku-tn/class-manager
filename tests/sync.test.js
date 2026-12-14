@@ -218,6 +218,13 @@ test('riêng BIE109 chỉ có 6 buổi điểm danh (giáo trình 8 buổi); bu�
   await t.db.run("insert into sessions (class_id, session_no, title) select id, 7, 'Buổi 7' from classes where short_code = 'BIE109'");
   assert.equal((await post(body)).status, 200);
   assert.equal(await n('BIE109'), 6);
+
+  // BIE109 chỉ có HW1, HW2 + Capstone Project; cột dư chưa có dữ liệu được gỡ
+  const asg = async () => (await t.db.all("select a.kind || a.seq k from assignments a join classes c on c.id = a.class_id where c.short_code = 'BIE109' order by 1")).map((r) => r.k);
+  assert.deepEqual(await asg(), ['capstone1', 'hw1', 'hw2']);
+  await t.db.run("insert into assignments (class_id, kind, seq, title) select id, 'hw', 3, 'HW 3' from classes where short_code = 'BIE109'");
+  assert.equal((await post(body)).status, 200);
+  assert.deepEqual(await asg(), ['capstone1', 'hw1', 'hw2']);
 });
 
 test('STATUS: "Chưa thanh toán" (PERSONAL) không có trong danh sách/điểm danh mà vào Potential; thanh toán xong thì vào lớp; ghi lại lịch sử đổi trạng thái; không có số tiền', async () => {

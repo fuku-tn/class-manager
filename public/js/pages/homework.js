@@ -60,12 +60,29 @@ export async function renderHomework({ cls, state }) {
   // Bấm "Điểm TB": cao → thấp, thấp → cao, rồi về thứ tự tên
   const avgHead = h('th', { class: 'num sortable', title: 'Bấm để sắp xếp theo điểm trung bình' }, 'Điểm TB');
   avgHead.addEventListener('click', () => { sortBy = sortBy === 'avg-desc' ? 'avg-asc' : sortBy === 'avg-asc' ? 'name' : 'avg-desc'; renderBody(); });
-  head.append(h('tr', {},
-    h('th', { class: 'sticky' }, 'Học viên'),
-    data.assignments.map((a) => h('th', { class: 'num', title: [a.title, moduleOf.get(String(a.id))].filter(Boolean).join(' · ') },
-      assignmentLabel(a, cls))),
-    h('th', { class: 'num' }, 'Hoàn thành HW'),
-    hasScores ? avgHead : null));
+  // Tiêu đề mỗi cột kèm số học viên đã nộp (tick "Đã nộp" hoặc đã có điểm), tính trên cả lớp chứ không theo ô tìm kiếm
+  const countEls = new Map();
+  function paintHead() {
+    countEls.clear();
+    head.replaceChildren(h('tr', {},
+      h('th', { class: 'sticky' }, 'Học viên'),
+      data.assignments.map((a) => {
+        const count = h('span', { class: 'sub-count' });
+        countEls.set(a.id, count);
+        return h('th', { class: 'num', title: [a.title, moduleOf.get(String(a.id))].filter(Boolean).join(' · ') },
+          assignmentLabel(a, cls), count);
+      }),
+      h('th', { class: 'num' }, 'Hoàn thành HW'),
+      hasScores ? avgHead : null));
+    paintCounts();
+  }
+  function paintCounts() {
+    for (const [aid, el] of countEls) {
+      const n = data.rows.filter((r) => r.cells[aid]?.status || (hasScores && scoreAt(r.enrollment_id, aid) != null)).length;
+      el.textContent = ` (${n})`;
+      el.title = `${n}/${data.rows.length} học viên đã nộp`;
+    }
+  }
 
   // Cập nhật điểm 1 ô trong bộ nhớ trang (cell = null → xóa) rồi vẽ lại điểm TB học viên + tóm tắt lớp
   const avgCells = new Map();
@@ -137,6 +154,7 @@ export async function renderHomework({ cls, state }) {
       }
       toast(e.message, true);
     } finally {
+      paintCounts();
       pending.delete(k);
     }
   }
@@ -166,6 +184,7 @@ export async function renderHomework({ cls, state }) {
           }), rate,
           hasScores ? (() => { const td = h('td', { class: 'num' }, h('b', { class: 'avg-score' }, fmtScore(avg(row)))); avgCells.set(row.enrollment_id, td); return td; })() : null);
       }));
+    paintHead();
   }
 
   // Người khác gõ/nhập điểm: tải lại điểm, vẽ lại các ô điểm đã đổi (nháy vàng) + điểm TB
@@ -186,6 +205,7 @@ export async function renderHomework({ cls, state }) {
       refreshAvgCell(row.enrollment_id);
     }
     paintSummary();
+    paintCounts();
   }
 
   async function applyRemote() {
@@ -210,6 +230,7 @@ export async function renderHomework({ cls, state }) {
       const rc = rateCells.get(row.enrollment_id);
       if (rc && rc.textContent !== pct(fr.hw_rate)) { rc.textContent = pct(fr.hw_rate); flash(rc); }
     });
+    paintCounts();
   }
 
   search.addEventListener('input', renderBody);
