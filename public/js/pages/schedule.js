@@ -276,7 +276,9 @@ function teachingCalendar(state, initialRows) {
   const notesBox = h('section', { class: 'cal2-sec' },
     h('div', { class: 'cal2-sec-head' }, h('b', {}, 'GHI CHÚ'),
       editor ? h('button', { type: 'button', class: 'cal-edit', onclick: () => openNotesForm({ month: notesMonth, body: notesCache.get(notesMonth) ?? '', onSaved: (v) => { notesCache.set(notesMonth, v); paintNotes(); } }) }, 'Sửa') : null),
-    notesBody);
+    notesBody,
+    h('div', { class: 'cal2-slots-title' }, 'Chương trình · khung giờ học'),
+    h('ul', { class: 'cal2-slots' }, TIME_SLOTS.map(([name, time, freq]) => h('li', {}, h('b', {}, name), h('span', {}, `${time} · ${freq}`)))));
   const loadNotes = async (ym) => {
     notesMonth = ym; paintNotes();
     if (notesCache.has(ym)) return;
@@ -311,25 +313,7 @@ function teachingCalendar(state, initialRows) {
       return h('div', { class: 'cal-ev-wrap' }, card,
         h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ row: r }) }, r.planned ? 'Chốt & sửa' : 'Sửa'));
     },
-    sidebarOf: (ym, program) => {
-      loadNotes(ym);
-      const planned = rows.filter((r) => r.planned && r.session_date.startsWith(ym) && (!program || programOf(r) === program)).sort((a, b) => a.session_date.localeCompare(b.session_date) || sorter(a, b));
-      return [
-        h('section', { class: 'cal2-sec' },
-          h('div', { class: 'cal2-sec-head' }, h('b', {}, 'Lịch dự kiến chưa chốt'), h('span', { class: 'cal2-count' }, String(planned.length))),
-          h('p', { class: 'muted small cal2-hint' }, 'Tự sinh từ ngày khai giảng của lớp, chưa có lịch thật.'),
-          planned.slice(0, 10).map((r) => h('div', { class: `cal2-side-card kind-${kindOf(r)}` },
-            h('div', { class: 'cal2-ev-top' }, h('span', { class: 'cal2-time' }, icon('clock'), `${fmt(parse(r.session_date)).slice(0, 5)} · ${SHIFT_LABEL[r.shift] ?? '?'}`)),
-            h('div', { class: 'cal2-ev-title' }, `${label(r)}${r.session_no ? ` · Buổi ${r.session_no}` : ''}`),
-            r.content ? h('div', { class: 'cal2-ev-sub' }, r.content) : null,
-            editor ? h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ row: r }) }, 'Chốt & sửa') : null)),
-          planned.length > 10 ? h('p', { class: 'muted small' }, `…và ${planned.length - 10} buổi nữa`) : null,
-          planned.length ? null : h('p', { class: 'muted small' }, 'Không có lịch dự kiến trong tháng này.')),
-        h('section', { class: 'cal2-sec' },
-          h('div', { class: 'cal2-sec-head' }, h('b', {}, 'Khung giờ học')),
-          h('ul', { class: 'cal2-slots' }, TIME_SLOTS.map(([name, time, freq]) => h('li', {}, h('b', {}, name), h('span', {}, `${time} · ${freq}`))))),
-        notesBox];
-    },
+    sidebarOf: (ym) => { loadNotes(ym); return [notesBox]; },
     emptyNote: rows.length ? null : h('p', { class: 'muted small cal-empty-note' },
       editor ? 'Chưa có buổi học nào. Bấm “+ Thêm lịch” để nhập lịch giảng.' : 'Chưa có buổi học nào.'),
   });
