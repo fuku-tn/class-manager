@@ -226,6 +226,19 @@ test('nội dung buổi: dòng tự sinh/để trống lấy module theo giáo t
   assert.ok(!/BIE102/.test(none.grid));                              // lọc chương trình
 });
 
+test('lớp đã lưu trữ (hủy) không được sinh lịch dự kiến', async () => {
+  const { refreshSchedule } = require('../src/services/scheduleRules');
+  const S = '2026-11-02';
+  const id = (await admin.post('/api/classes', { code: 'P5.SCA.P777.HY.EE.021126', session_count: 3, start_date: S })).body.id;
+  await t.db.run("update classes set short_code = 'SCA777', program = 'SCA', days_of_week = '35', end_date = '2999-01-01' where id = $1", [id]);
+  await refreshSchedule(t.db);
+  const n = async () => (await t.db.one("select count(*)::int as n from teaching_schedule where short_code = 'SCA777'")).n;
+  assert.ok((await n()) > 0);                                           // lớp đang chạy: có lịch tự sinh
+  await t.db.run("update classes set status = 'archived' where id = $1", [id]);
+  await refreshSchedule(t.db);
+  assert.equal(await n(), 0);                                           // hủy/lưu trữ: lịch tự sinh biến mất
+});
+
 test('lịch nhập trong webapp từ 1/2027: đồng bộ Sheet không xóa/đè dòng nhập tay; thêm một buổi, cả chuỗi, sửa/xóa, ghi chú tháng, quyền', async () => {
   process.env.SCHEDULE_SHEET_CUTOFF = '2027-01-01';
   try {

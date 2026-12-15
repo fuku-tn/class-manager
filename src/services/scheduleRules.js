@@ -60,7 +60,7 @@ async function normalizeSchedule(t) {
        left join (select short_code, count(*)::int as cnt, max(session_no) as max_no, max(session_date) as last_date,
                          bool_or(note ~* 'b[ếe][[:space:]]*gi[ảa]ng') as has_close
                     from teaching_schedule group by short_code) sh on sh.short_code = c.short_code
-      where c.short_code is not null and c.start_date is not null and c.days_of_week is not null
+      where c.short_code is not null and c.start_date is not null and c.days_of_week is not null and c.status <> 'archived'   -- lớp đã hủy/lưu trữ không sinh lịch
         and coalesce(c.end_date, c.start_date) >= current_date - 14
         and (sh.cnt is null or (sh.max_no is not null and not coalesce(sh.has_close, false)))`);
   const rows = [];

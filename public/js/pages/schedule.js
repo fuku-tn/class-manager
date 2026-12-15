@@ -14,6 +14,16 @@ const DOW_HEAD = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 
 const SHIFT_ORDER = { morning: 0, full_day: 1, afternoon: 2, evening: 3 };
 const SHIFT_NOTE = { days_letter: 'theo chữ S/T trong thứ học', weekdays: 'lớp học ngày thường', sub4: 'theo mã lớp (Sub 4)' };
 const SHIFT_KEYS = ['morning', 'afternoon', 'evening', 'full_day'];
+// Khung giờ học chuẩn theo chương trình (chủ dự án cung cấp 15/12/2026) — hiện ở cột phải của Lịch giảng dạy
+const TIME_SLOTS = [
+  ['BIE tối', '19h – 21h30', '2 buổi/tuần'],
+  ['BIH tối', '19h – 21h', '2 buổi/tuần'],
+  ['BIH sáng T7–CN', '9h – 11h', '2 buổi/tuần'],
+  ['BIH chiều T7 hoặc CN', '13h30 – 17h30', '1 buổi/tuần'],
+  ['EBA tối', '20h – 22h', '2 buổi/tuần'],
+  ['EBA chiều T7 hoặc CN', '14h – 16h30', '2 buổi/tuần'],
+  ['AIM tối', '19h – 21h', '2 buổi/tuần'],
+];
 const MAX_CARDS = 2;   // thẻ hiện trong một ô ngày, còn lại vào "Xem thêm"
 
 // Ngày làm việc bằng chuỗi yyyy-mm-dd theo UTC để không lệch múi giờ.
@@ -315,6 +325,9 @@ function teachingCalendar(state, initialRows) {
             editor ? h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ row: r }) }, 'Chốt & sửa') : null)),
           planned.length > 10 ? h('p', { class: 'muted small' }, `…và ${planned.length - 10} buổi nữa`) : null,
           planned.length ? null : h('p', { class: 'muted small' }, 'Không có lịch dự kiến trong tháng này.')),
+        h('section', { class: 'cal2-sec' },
+          h('div', { class: 'cal2-sec-head' }, h('b', {}, 'Khung giờ học')),
+          h('ul', { class: 'cal2-slots' }, TIME_SLOTS.map(([name, time, freq]) => h('li', {}, h('b', {}, name), h('span', {}, `${time} · ${freq}`))))),
         notesBox];
     },
     emptyNote: rows.length ? null : h('p', { class: 'muted small cal-empty-note' },
