@@ -77,6 +77,39 @@ module.exports = (db) => {
     res.status(201).json({ id: row.id });
   });
 
+  // Thêm nhiều buổi một lần (popup chọn nhiều ngày): mỗi phần tử như POST /teaching; tất cả hoặc không gì cả; buổi trùng (khóa + ngày + ca) được bỏ qua
+  router.post('/teaching/batch', needEditor, async (req, res) => {
+    const list = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!list.length) throw bad('Chưa có buổi nào để thêm');
+    if (list.length > 60) throw bad('Mỗi lần thêm tối đa 60 buổi');
+    const cache = new Map();
+    const items = [];
+    for (const [i, b] of list.entries()) {
+      try {
+        const date = validDate(b?.date);
+        if (!date) throw bad('Ngày không hợp lệ');
+        const key = b.class_id != null && b.class_id !== '' ? `c${b.class_id}` : `l${String(b.label ?? '').trim()}`;
+        if (!cache.has(key)) cache.set(key, await resolveCourse(b));
+        items.push({ date, course: cache.get(key), r: cleanRow(b) });
+      } catch (e) { e.message = `Dòng ${i + 1}: ${e.message}`; throw e; }
+    }
+    const out = await db.tx(async (t) => {
+      let inserted = 0; let skipped = 0;
+      for (const x of items) {
+        const dup = await t.one('select 1 as x from teaching_schedule where short_code = $1 and session_date = $2::date and shift is not distinct from $3', [x.course.short, x.date, x.r.shift]);
+        if (dup) { skipped++; continue; }
+        await t.run(
+          `insert into teaching_schedule (class_id, short_code, session_date, shift, session_no, content, mode, segment, note, instructor, manual)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)`,
+          [x.course.class_id, x.course.short, x.date, x.r.shift, x.r.session_no, x.r.content, x.r.mode, x.r.segment, x.r.note, x.r.instructor]);
+        inserted++;
+      }
+      return { inserted, skipped };
+    });
+    await refreshSchedule(db);
+    res.status(201).json(out);
+  });
+
   // Tạo cả chuỗi buổi: từ ngày bắt đầu, đúng các thứ đã chọn (1 = Thứ 2 … 7 = Chủ nhật), đủ "count" buổi. dry_run chỉ trả danh sách để xem trước.
   router.post('/teaching/series', needEditor, async (req, res) => {
     const b = req.body ?? {};

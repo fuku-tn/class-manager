@@ -317,3 +317,28 @@ test('lịch nhập trong webapp từ 1/2027: đồng bộ Sheet không xóa/đ�
     assert.match(all, /\[S\] Bosch - Data-Driven Decision Making \(SS1\) - Off/);
   } finally { process.env.SCHEDULE_SHEET_CUTOFF = '2999-01-01'; }
 });
+
+test('thêm lịch nhiều ngày một lần (popup chọn nhiều ngày): quyền, kiểm tra, tất cả-hoặc-không, bỏ qua buổi trùng', async () => {
+  await t.db.run("delete from teaching_schedule where short_code in ('BIE102','Bosch')");
+  const it = (date, o = {}) => ({ date, class_id: c1, shift: 'evening', session_no: 1, mode: 'Off', segment: 'B2C', ...o });
+  assert.equal((await guest.post('/api/schedule/teaching/batch', { items: [it('2031-05-05')] })).status, 403);
+  assert.equal((await gv.post('/api/schedule/teaching/batch', { items: [it('2031-05-05')] })).status, 403);
+  assert.equal((await admin.post('/api/schedule/teaching/batch', { items: [] })).status, 400);
+  assert.equal((await admin.post('/api/schedule/teaching/batch', { items: Array.from({ length: 61 }, (_, i) => it('2031-05-05', { session_no: i + 1 })) })).status, 400);
+  // một dòng sai thì không ghi dòng nào
+  const badRes = await admin.post('/api/schedule/teaching/batch', { items: [it('2031-05-05'), it('2031-02-31')] });
+  assert.equal(badRes.status, 400); assert.match(badRes.body.error, /Dòng 2/);
+  assert.equal((await t.db.one("select count(*)::int as n from teaching_schedule where short_code = 'BIE102'")).n, 0);
+  // thêm 3 ngày của một lớp (khai giảng, thường, bế giảng) + 1 buổi B2B theo tên công ty
+  const ok = await admin.post('/api/schedule/teaching/batch', { items: [
+    it('2031-05-05', { session_no: 1, note: 'Khai giảng' }), it('2031-05-07', { session_no: 2, content: 'Power Query' }), it('2031-05-12', { session_no: 3, note: 'Bế giảng' }),
+    { date: '2031-05-06', label: 'Bosch', shift: 'morning', segment: 'B2B', mode: 'Off', session_no: 1 },
+  ] });
+  assert.deepEqual([ok.status, ok.body.inserted, ok.body.skipped], [201, 4, 0]);
+  const rows = (await admin.get('/api/schedule/teaching')).body.filter((r) => r.session_date.startsWith('2031-05'));
+  assert.deepEqual(rows.map((r) => [r.session_date, r.session_no, r.manual]).sort(), [['2031-05-05', 1, true], ['2031-05-06', 1, true], ['2031-05-07', 2, true], ['2031-05-12', 3, true]]);
+  assert.ok(rows.some((r) => r.short_code === 'Bosch' && r.class_id === null && r.segment === 'B2B'));
+  // gửi lại: trùng (khóa + ngày + ca) thì bỏ qua
+  const again = await admin.post('/api/schedule/teaching/batch', { items: [it('2031-05-05'), it('2031-05-14', { session_no: 4 })] });
+  assert.deepEqual([again.body.inserted, again.body.skipped], [1, 1]);
+});

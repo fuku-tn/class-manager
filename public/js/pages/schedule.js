@@ -6,6 +6,7 @@
 // Mỗi người chỉ thấy lớp mình có quyền (máy chủ lọc).
 import { get } from '../api.js';
 import { openScheduleForm, openNotesForm } from './schedule-form.js';
+import { openMultiForm } from './schedule-multi.js';
 import { h, icon, setChildren, toast } from '../ui.js';
 import { classDisplayName, SHIFT_LABEL, PROGRAM_NAMES, formatDays, openingShift } from '../class-filter.mjs';
 
@@ -48,6 +49,7 @@ function miniCard({ cls = '', time, chip, title, sub, tip }) {
 //   title, programs[], eventsOn(date, program) → mảng sự kiện đã sắp xếp, countIn('yyyy-mm', program) → số sự kiện trong tháng,
 //   textOf(ev) → chữ để tìm kiếm, miniOf(ev) → thẻ trong ô, cardOf(ev) → thẻ chi tiết, countWord, detailWord, moreWord, legend[], emptyNote,
 //   onExport({ ym, program }) → nút "Xuất Excel"; onAdd() → nút "+ Thêm lịch"; onAddOn(date) → nút "+ Thêm" hiện khi rê chuột vào ô ngày;
+//   multi (bool) + onAdd(dates[]) → giữ Ctrl (hoặc ⌘) + bấm để chọn nhiều ngày, rồi "Thêm lịch" nhận danh sách ngày đã chọn;
 //   detailExtra(date) → nút trong phần chi tiết ngày; sidebarOf(ym, program) → mảng khối cột bên phải.
 // Trả về phần tử gốc có thêm root.goto('yyyy-mm-dd') và root.repaint().
 function monthCalendar(opts) {
@@ -58,10 +60,12 @@ function monthCalendar(opts) {
   let query = '';
   let pickerYear = today.getUTCFullYear();
   let morePop = null;
+  const picks = new Set();   // các ngày chọn nhiều (Ctrl + bấm), dạng yyyy-mm-dd
 
   const monthLabel = h('span', {});
   const grid = h('div', { class: 'cal2-grid' });
   const detail = h('div', { class: 'cal-detail' });
+  const pickbar = h('div', { class: 'cal2-pickbar', hidden: true, role: 'status' });
   const side = h('aside', { class: 'cal2-side', 'aria-label': 'Thông tin thêm' });
   const progSel = h('select', { 'aria-label': 'Lọc chương trình', class: 'cal2-select' },
     h('option', { value: '' }, 'Mọi chương trình'), opts.programs.map((p) => h('option', { value: p }, p)));
@@ -128,6 +132,17 @@ function monthCalendar(opts) {
       evs.length ? h('div', { class: 'cal-detail-list' }, evs.map(opts.cardOf)) : null);
   }
 
+  function paintPickbar() {
+    const list = [...picks].sort();
+    pickbar.hidden = !list.length;
+    if (!list.length) return;
+    pickbar.replaceChildren(
+      h('span', {}, h('b', {}, `Đã chọn ${list.length} ngày`), ` · ${list.map((k) => `${k.slice(8, 10)}/${k.slice(5, 7)}`).join(', ')}`),
+      h('span', { class: 'cal2-spacer' }),
+      h('button', { type: 'button', class: 'primary', onclick: () => opts.onAdd(list) }, `Thêm lịch cho ${list.length} ngày`),
+      h('button', { type: 'button', onclick: () => { picks.clear(); paint(); } }, 'Bỏ chọn'));
+  }
+
   function paint() {
     closeMore();
     const y = month.getUTCFullYear(); const mo = month.getUTCMonth();
@@ -144,10 +159,12 @@ function monthCalendar(opts) {
       const isToday = iso(d) === iso(today);
       const isSel = iso(d) === iso(selected);
       const evs = inMonth ? evsOn(d) : [];
-      const pick = () => { selected = d; paint(); };
-      cells.push(h('div', { class: `cal2-cell${inMonth ? '' : ' out'}${isToday ? ' today' : ''}${isSel ? ' sel' : ''}${evs.length ? ' has' : ''}`,
-        role: 'button', tabindex: inMonth ? 0 : -1, 'aria-label': `${DOW_LONG[d.getUTCDay()]} ${fmt(d)}${evs.length ? `, ${evs.length} ${opts.detailWord}` : ''}`,
-        onclick: inMonth ? pick : null, onkeydown: inMonth ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } } : null },
+      const pick = () => { selected = d; picks.clear(); paint(); };
+      const toggle = () => { const k = iso(d); if (picks.has(k)) picks.delete(k); else picks.add(k); selected = d; paint(); };
+      const act = (e) => (opts.multi && (e.ctrlKey || e.metaKey) ? toggle() : pick());
+      cells.push(h('div', { class: `cal2-cell${inMonth ? '' : ' out'}${isToday ? ' today' : ''}${isSel ? ' sel' : ''}${evs.length ? ' has' : ''}${picks.has(iso(d)) ? ' picked' : ''}`,
+        role: 'button', tabindex: inMonth ? 0 : -1, 'aria-label': `${DOW_LONG[d.getUTCDay()]} ${fmt(d)}${picks.has(iso(d)) ? ', đã chọn' : ''}${evs.length ? `, ${evs.length} ${opts.detailWord}` : ''}`,
+        onclick: inMonth ? act : null, onkeydown: inMonth ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(e); } } : null },
         h('div', { class: 'cal2-cellhead' },
           h('span', { class: 'cal2-date' }, String(d.getUTCDate())),
           inMonth && opts.onAddOn ? h('button', { type: 'button', class: 'cal2-add', 'aria-label': `Thêm buổi ngày ${fmt(d)}`, onclick: (e) => { e.stopPropagation(); opts.onAddOn(d); } }, '+ Thêm') : null),
@@ -157,6 +174,7 @@ function monthCalendar(opts) {
     }
     grid.replaceChildren(...DOW_HEAD.map((x, i) => h('div', { class: `cal2-dowh${i === todayCol ? ' today' : ''}` }, x)), ...cells);
     paintDetail();
+    paintPickbar();
     side.replaceChildren(...(opts.sidebarOf?.(ym, program) ?? []));
   }
 
@@ -167,7 +185,7 @@ function monthCalendar(opts) {
     catch (e) { toast(e.message, true); } finally { exportBtn.disabled = false; }
   });
   const addBtn = opts.onAdd ? h('button', { type: 'button', class: 'primary cal-add-main', title: 'Thêm buổi giảng mới' }, '+ Thêm lịch') : null;
-  addBtn?.addEventListener('click', () => opts.onAdd());
+  addBtn?.addEventListener('click', () => opts.onAdd([...picks].sort()));
   const nav = (n) => () => {
     month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + n, 1));
     selected = month.getUTCFullYear() === today.getUTCFullYear() && month.getUTCMonth() === today.getUTCMonth() ? today : month;
@@ -186,6 +204,7 @@ function monthCalendar(opts) {
             h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Tháng sau', onclick: nav(1) }, '›')),
           h('button', { type: 'button', class: 'cal2-todaybtn', onclick: () => { month = monthStart(today); selected = today; paint(); } }, 'Hôm nay')),
         h('div', { class: 'cal-legend muted small' }, opts.legend),
+        pickbar,
         grid,
         opts.emptyNote ?? null),
       side),
@@ -193,6 +212,7 @@ function monthCalendar(opts) {
   paint();
   root.goto = (isoDate) => { const d = parse(isoDate); if (d) { month = monthStart(d); selected = d; paint(); } };
   root.repaint = paint;
+  root.clearPicks = () => { picks.clear(); };
   return root;
 }
 
@@ -252,6 +272,7 @@ function teachingCalendar(state, initialRows) {
   const instructors = () => [...new Set(rows.map((r) => r.instructor).filter(Boolean))];
   const reload = async (isoDate) => {
     try { rows.splice(0, rows.length, ...(await get('/api/schedule/teaching'))); } catch (e) { toast(e.message, true); }
+    cal.clearPicks();
     if (isoDate) cal.goto(isoDate); else cal.repaint();
   };
   const openForm = (extra = {}) => openScheduleForm({ classes: state.classes, instructors: instructors(), onSaved: reload, ...extra });
@@ -294,9 +315,13 @@ function teachingCalendar(state, initialRows) {
     textOf: (r) => `${label(r)} ${r.short_code} ${r.content ?? ''} ${r.instructor ?? ''} ${r.note ?? ''}`,
     countWord: 'buổi', detailWord: 'buổi học', moreWord: 'buổi',
     legend: [Object.entries(KIND_LABEL).map(([k, v]) => h('span', { class: `kind-${k}` }, h('i', { class: 'lg' }), v)),
+      h('span', {}, editor ? 'Giữ Ctrl + bấm để chọn nhiều ngày rồi “Thêm lịch”' : 'Bấm một ngày để xem chi tiết'),
       h('span', {}, 'Từ 1/2027 lịch nhập ngay trong webapp (trước đó lấy từ Google Sheet) · * = lịch dự kiến')],
     onExport: exportTeaching,
-    onAdd: editor ? () => openForm() : null,
+    multi: editor,
+    onAdd: editor ? (dates) => (dates?.length
+      ? openMultiForm({ classes: state.classes, dates, instructors: instructors(), existing: rows.filter((r) => r.session_no).map((r) => ({ short_code: r.short_code, session_date: r.session_date, session_no: r.session_no })), onSaved: reload })
+      : openForm()) : null,
     onAddOn: editor ? (d) => openForm({ date: iso(d) }) : null,
     detailExtra: editor ? (d) => h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ date: iso(d) }) }, '+ Thêm buổi ngày này') : null,
     miniOf,
