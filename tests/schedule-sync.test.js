@@ -175,3 +175,50 @@ test('script Apps Script lịch: đúng các cột cho phép, không ghi sẵn m
   assert.match(gs, /SCHEDULE_URL/);
   assert.ok(!/\bconst CONFIG\b/.test(gs), 'không được khai báo CONFIG (trùng script đăng ký nếu dán chung một dự án)');
 });
+
+test('nội dung buổi: dòng tự sinh/để trống lấy module theo giáo trình của lớp; xuất Excel lịch tháng (A4 ngang) đúng quyền và đúng dữ liệu', async () => {
+  const { GENERATED } = require('../src/services/scheduleRules');
+  await t.db.run('delete from teaching_schedule');
+  await t.db.run("update sessions set title = 'Buổi 2 — Data Model' where class_id = $1 and session_no = 2", [c1]);
+  await t.db.run("update sessions set title = 'Buổi 3' where class_id = $1 and session_no = 3", [c1]);
+  const ins = (cls, short, d, shift, no, content, note = null, inst = null) => t.db.run(
+    'insert into teaching_schedule (class_id, short_code, session_date, shift, session_no, content, mode, segment, note, instructor) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [cls, short, d, shift, no, content, 'Offline', 'B2C', note, inst]);
+  await ins(c1, 'BIE102', '2031-03-04', 'evening', 2, GENERATED);              // tự sinh → module của giáo trình
+  await ins(c1, 'BIE102', '2031-03-05', 'evening', 3, GENERATED);              // giáo trình chỉ "Buổi 3" → trống
+  await ins(c1, 'BIE102', '2031-03-06', 'morning', 1, 'Power Query', 'Khai giảng', 'Bùi Trường Sơn');   // Calendar có nội dung → giữ
+  await ins(null, 'XYZ999', '2031-03-06', 'afternoon', 1, 'Lớp ngoài app');    // lớp chưa có trong app: chỉ admin thấy
+  await ins(c1, 'BIE102', '2031-04-02', 'morning', 4, 'Tháng khác');
+  const list = (await admin.get('/api/schedule/teaching')).body;
+  const pick = (no) => list.find((r) => r.short_code === 'BIE102' && r.session_no === no);
+  assert.deepEqual([pick(2).content, pick(2).planned, pick(3).content, pick(3).planned, pick(1).content, pick(1).planned], ['Data Model', true, null, true, 'Power Query', false]);
+  assert.equal((await gv.get('/api/schedule/teaching')).body.some((r) => r.short_code === 'XYZ999'), false);
+
+  // xuất Excel
+  assert.equal((await admin.raw('/api/schedule/teaching/export?month=2031-13')).status, 400);
+  assert.equal((await admin.raw('/api/schedule/teaching/export')).status, 400);
+  assert.equal((await admin.raw('/api/schedule/teaching/export?month=2031-03&program=BIE;drop')).status, 400);
+  const ExcelJS = require('exceljs');
+  const load = async (who, q) => {
+    const r = await who.raw('/api/schedule/teaching/export?' + q);
+    assert.equal(r.status, 200);
+    assert.match(r.type, /spreadsheetml/);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(r.buf);
+    const text = (ws) => { const out = []; ws.eachRow((rw) => rw.eachCell((c) => out.push(c.value && c.value.richText ? c.value.richText.map((x) => x.text).join('') : String(c.value ?? '')))); return out.join('\n'); };
+    return { r, wb, grid: text(wb.getWorksheet('Lịch tháng')), list: text(wb.getWorksheet('Danh sách')) };
+  };
+  const a = await load(admin, 'month=2031-03');
+  assert.match(a.r.disposition, /lich-giang-2031-03\.xlsx/);
+  assert.match(a.grid, /LỊCH GIẢNG DẠY — THÁNG 03\/2031/);
+  assert.match(a.grid, /BIE102 · Buổi 2 — Data Model/);
+  assert.match(a.grid, /Sáng · BIE102 · Buổi 1 — Power Query \(Bùi Trường Sơn\) \[Khai giảng\]/);
+  assert.match(a.grid, /XYZ999/);                       // admin thấy lớp ngoài app
+  assert.ok(!/Tháng khác/.test(a.grid) && !/Tháng khác/.test(a.list));   // chỉ đúng tháng
+  const ps = a.wb.getWorksheet('Lịch tháng').pageSetup;
+  assert.deepEqual([ps.paperSize, ps.orientation, ps.fitToWidth, ps.fitToHeight], [9, 'landscape', 1, 1]);   // A4 nằm ngang, vừa 1 trang
+  const g = await load(gv, 'month=2031-03&program=BIE');
+  assert.ok(!/XYZ999/.test(g.grid) && /Data Model/.test(g.grid));   // giảng viên không thấy lớp ngoài app
+  assert.equal((await load(guest, 'month=2031-03')).r.status, 200);   // khách xem được như trang Lịch
+  const none = await load(admin, 'month=2031-03&program=EBA');
+  assert.ok(!/BIE102/.test(none.grid));                              // lọc chương trình
+});

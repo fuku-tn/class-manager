@@ -1,6 +1,6 @@
 ---
 name: class-manager-review
-description: "Điều phối review độc lập cho project Class Manager bằng 5 subagent chỉ-đọc (rules-reviewer, schema-guard, import-auditor, score-coverage-auditor, score-calc-checker). Dùng khi người dùng nói 'review thay đổi', 'rà soát trước khi commit', 'kiểm tra theo quy tắc CLAUDE.md', 'rà schema/migration', 'đối soát file Excel mới', 'chạy lại review', 'review lại phần schema thôi', 'sửa xong rồi, kiểm lại giúp', 'kiểm tra có sót điểm học viên nào không', 'điểm đã đủ và đúng chưa', 'đối soát điểm với file SharePoint/Excel', 'vì sao điểm app khác file'. Cũng dùng cho yêu cầu tiếp theo: chạy lại một phần, kiểm lại sau khi sửa. Không dùng để viết tính năng (đó là student-webapp-dev) hay chạy test (run-tests)."
+description: "Điều phối review độc lập cho project Class Manager bằng 7 subagent chỉ-đọc (rules-reviewer, schema-guard, import-auditor, score-coverage-auditor, score-calc-checker, frontend-guard, docs-tests-sync; thêm change-planner dùng trước khi sửa). Dùng khi người dùng nói 'review thay đổi', 'rà soát trước khi commit', 'kiểm tra theo quy tắc CLAUDE.md', 'rà schema/migration', 'đối soát file Excel mới', 'chạy lại review', 'review lại phần schema thôi', 'sửa xong rồi, kiểm lại giúp', 'kiểm tra có sót điểm học viên nào không', 'điểm đã đủ và đúng chưa', 'đối soát điểm với file SharePoint/Excel', 'vì sao điểm app khác file'. Cũng dùng cho yêu cầu tiếp theo: chạy lại một phần, kiểm lại sau khi sửa. Không dùng để viết tính năng (đó là student-webapp-dev) hay chạy test (run-tests)."
 ---
 
 # Orchestrator review — Class Manager
@@ -18,8 +18,11 @@ Các reviewer độc lập, chỉ trả báo cáo, không cần trao đổi qua 
 | `import-auditor` | Người dùng đưa file `.xlsx`, hoặc diff đụng `src/services/import*.js`/`scripts/import*.js` | Khảo sát + `--dry-run` + đối soát, không bao giờ nhập thật | sonnet |
 | `score-coverage-auditor` | Người dùng hỏi điểm có đủ/sót không, đưa file điểm (`scores_*.csv`, `Chấm điểm.xlsx`), hoặc sau mỗi lần nhập điểm | Độ phủ điểm theo lớp (`npm run audit-scores`), điểm có ở nguồn mà chưa vào app và nguyên nhân; không in họ tên | sonnet |
 | `score-calc-checker` | Người dùng hỏi điểm có đúng không / vì sao app khác file; diff đụng `importScoreFiles.js`, `importPoints.js`, `pointsExcel.js`, `stats.js`, `graduation.js`, route `/scores`, `homework.js` | Quy tắc gộp (tổng file, tối đa 10), bí danh BIH, ưu tiên gõ tay > Excel > SharePoint, công thức chỉ ở `stats.js`, test | opus |
+| `frontend-guard` | Diff đụng `public/` (JS/CSS/HTML), hoặc hỏi "khách có thấy nút này không", "rà giao diện" | Quyền hiển thị (khách/view_only), CSP, ô tại chỗ + realtime + 409, hộp thoại `closeOnBackdrop`, chữ tiếng Việt, aria, hiệu năng bảng; không mở trình duyệt | sonnet |
+| `docs-tests-sync` | Sau thay đổi có đổi hành vi (chạy cuối, cùng lượt reviewer khác) | Test đúng chỗ (đúng/sai/quyền), schema ×2, CSP ×2, `ALLOWED_*` ↔ `.gs`, bí danh bài khớp, `memory.md`/`CLAUDE.md`/`code-guide.md` đã cập nhật | sonnet |
+| `change-planner` | **TRƯỚC khi sửa** việc lớn/chưa rõ chạm vào đâu (không phải reviewer) | Bản đồ ảnh hưởng: file cần đụng, quy tắc liên quan, logic tái dùng, cặp phải khớp, test/tài liệu, câu hỏi cho chủ dự án | opus |
 
-Cả năm chỉ đọc. Review không tự sửa code. Hỏi "điểm đã đủ **và đúng** chưa" thì chạy song song `score-coverage-auditor` + `score-calc-checker`.
+Cả bảy chỉ đọc. Review không tự sửa code. Hỏi "điểm đã đủ **và đúng** chưa" thì chạy song song `score-coverage-auditor` + `score-calc-checker`.
 
 ## Quy trình
 

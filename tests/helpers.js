@@ -29,8 +29,13 @@ async function startTestApp() {
       try { json = await res.json(); } catch { /* không có body */ }
       return { status: res.status, body: json };
     };
+    // Tải về file thô (xlsx…): trả { status, type, buf }
+    const raw = async (url) => {
+      const res = await fetch(base + url, { headers: cookie ? { Cookie: cookie } : {} });
+      return { status: res.status, type: res.headers.get('content-type'), disposition: res.headers.get('content-disposition'), buf: Buffer.from(await res.arrayBuffer()) };
+    };
     return {
-      upload,
+      upload, raw,
       get: (u) => call('GET', u), post: (u, b) => call('POST', u, b ?? {}),
       put: (u, b) => call('PUT', u, b ?? {}), del: (u, b) => call('DELETE', u, b),
     };

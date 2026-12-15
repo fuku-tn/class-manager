@@ -277,6 +277,13 @@ a:hover { color: var(--gold-2); }
 .cal-pill { display: flex; align-items: center; gap: .3rem; min-width: 0; font-size: .7rem; line-height: 1.25; padding: .14rem .35rem; border-radius: 6px; background: color-mix(in srgb, var(--cat-2) 14%, transparent); color: var(--text); }
 .cal-pill { background: color-mix(in srgb, var(--sc, var(--muted)) 16%, transparent); }
 .cal-pill i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sc, var(--muted)); }
+.cal-pill.has-content { align-items: flex-start; }
+.cal-pill.has-content i { margin-top: .32rem; }
+.cal-pill .pc { display: flex; flex-direction: column; min-width: 0; }
+.cal-pill .pc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.cal-pill .pc small { font-size: .66rem; font-weight: 500; line-height: 1.2; opacity: .9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cal-export { display: flex; align-items: center; gap: .4rem; border-radius: 999px; padding: .4rem .9rem; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.cal-export svg { width: 15px; height: 15px; }
 .cal-pill em { flex: none; font-style: normal; font-weight: 700; color: var(--sc, var(--muted)); }
 .cal-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .cal-more { font-size: .68rem; color: var(--muted); padding-left: .35rem; font-weight: 600; }
@@ -301,7 +308,7 @@ a:hover { color: var(--gold-2); }
   .cal-pop { right: auto; left: 50%; transform: translateX(-50%); }
   .cal-cell { min-height: 3.6rem; padding: .25rem; }
   .cal-pill { padding: 0; background: none !important; justify-content: center; }
-  .cal-pill em, .cal-pill span, .cal-more { display: none; }
+  .cal-pill em, .cal-pill span, .cal-pill .pc, .cal-more { display: none; }
   .cal-cell { align-items: center; flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
   .cal-date { width: 1.6rem; min-width: 1.6rem; height: 1.6rem; font-size: .8rem; margin: 0 calc((100% - 1.6rem) / 2) .15rem; }
 }

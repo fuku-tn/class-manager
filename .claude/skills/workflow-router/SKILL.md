@@ -38,6 +38,9 @@ Chạy **một lần ở cuối** thay đổi (sau khi `npm test` xanh, trước
 | Đổi `src/schema.sql`, `supabase/`, migration | `schema-guard` |
 | Đổi `src/services/import*.js`, `scripts/import*.js`, hoặc chủ dự án đưa file `.xlsx` mới | `import-auditor` (không bao giờ nhập thật) |
 | Vừa nhập điểm / chủ dự án hỏi điểm "đủ chưa" | `score-coverage-auditor` |
+| Đổi `public/` (JS/CSS/HTML) hơn khoảng 60 dòng, hoặc đụng nút ghi/quyền hiển thị/hộp thoại/ô realtime | `frontend-guard` |
+| Đổi hành vi (route, service, importer, quy tắc) và cần chắc test + `memory.md`/`CLAUDE.md`/`code-guide.md` + các cặp phải khớp đã theo kịp | `docs-tests-sync` |
+| **Trước khi sửa** việc lớn, nhiều tầng, hoặc chưa rõ chạm vào đâu (không phải reviewer, chạy một lần ở đầu) | `change-planner` |
 | Đổi `importPoints.js`, `importScoreFiles.js`, `pointsExcel.js`, `scoreModules.js`, `graduation.js`, `gpa.js`, `transcript.js`, hoặc hỏi "điểm đúng chưa" | `score-calc-checker` |
 
 **Không gọi agent khi:** chỉ đổi CSS/chữ/tài liệu/test; thay đổi dưới khoảng 30 dòng không đụng vùng nhạy cảm ở bảng trên; cùng một reviewer đã chạy trong phiên này mà diff không đổi từ đó; chủ dự án nói "không cần review". Chi tiết cách gọi và gộp báo cáo: skill `class-manager-review`.

@@ -5,7 +5,7 @@
 //    ngày, ca S/C/T, khóa, nội dung, số buổi, hình thức, loại, ghi chú (Khai giảng / Bế giảng), giảng viên nếu có.
 // Mỗi người chỉ thấy lớp mình có quyền (máy chủ lọc).
 import { get } from '../api.js';
-import { h, icon, setChildren } from '../ui.js';
+import { h, icon, setChildren, toast } from '../ui.js';
 import { classDisplayName, SHIFT_LABEL, PROGRAM_NAMES, formatDays, openingShift } from '../class-filter.mjs';
 
 const DOW_LONG = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
@@ -27,7 +27,8 @@ const segLabel = (c) => [c.is_b2c && 'B2C', c.is_b2b && 'B2B'].filter(Boolean).j
 
 // Khung lịch tháng dùng chung. opts:
 //   title, programs[], eventsOn(date, program) → mảng sự kiện đã sắp xếp, countIn('yyyy-mm', program) → số sự kiện trong tháng,
-//   countWord ('khai giảng' | 'buổi'), pillOf(ev), cardOf(ev), detailWord ('lớp khai giảng' | 'buổi học'), legend[], emptyNote
+//   countWord ('khai giảng' | 'buổi'), pillOf(ev), cardOf(ev), detailWord ('lớp khai giảng' | 'buổi học'), legend[], emptyNote,
+//   onExport({ ym: 'yyyy-mm', program }) → nút "Xuất Excel" (chỉ lịch giảng dạy)
 function monthCalendar(opts) {
   const today = todayVN();
   let month = monthStart(today);
@@ -107,6 +108,12 @@ function monthCalendar(opts) {
     paintDetail();
   }
 
+  const exportBtn = opts.onExport ? h('button', { type: 'button', class: 'cal-export', title: 'Tải lịch tháng đang xem ra Excel (khổ A4 nằm ngang, sẵn sàng để in)' }, icon('download'), h('span', {}, 'Xuất Excel')) : null;
+  exportBtn?.addEventListener('click', async () => {
+    exportBtn.disabled = true;
+    try { await opts.onExport({ ym: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, '0')}`, program }); }
+    catch (e) { toast(e.message, true); } finally { exportBtn.disabled = false; }
+  });
   const nav = (n) => () => {
     month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + n, 1));
     selected = month.getUTCFullYear() === today.getUTCFullYear() && month.getUTCMonth() === today.getUTCMonth() ? today : month;
@@ -121,7 +128,7 @@ function monthCalendar(opts) {
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Tháng sau', onclick: nav(1) }, '›'),
           h('button', { type: 'button', class: 'cal-today', onclick: () => { month = monthStart(today); selected = today; paint(); } }, 'Hôm nay')),
         h('h1', { class: 'cal-title' }, opts.title),
-        h('div', { class: 'cal-tools' }, progSel, h('div', { class: 'cal-pick-wrap' }, pickBtn, pop))),
+        h('div', { class: 'cal-tools' }, progSel, opts.onExport ? exportBtn : null, h('div', { class: 'cal-pick-wrap' }, pickBtn, pop))),
       h('div', { class: 'cal-legend muted small' }, opts.legend),
       grid,
       opts.emptyNote ?? null),
@@ -168,13 +175,16 @@ function teachingCalendar(state, rows) {
     countWord: 'buổi', detailWord: 'buổi học', moreWord: 'buổi',
     legend: [SHIFT_KEYS.map((k) => h('span', {}, h('i', { class: `lg sh-${k}` }), SHIFT_LABEL[k])),
       h('span', {}, h('i', { class: 'lg-bar note-open' }), 'Khai giảng'), h('span', {}, h('i', { class: 'lg-bar note-close' }), 'Bế giảng'),
-      h('span', {}, 'Bấm một ngày để xem chi tiết · Cập nhật từ bảng Calendar trên Google Sheet')],
-    pillOf: (r) => h('span', { class: `cal-pill sh-${r.shift ?? 'none'} ${NOTE_CLASS(r.note)}`,
-      title: `${label(r)}${r.session_no ? ` · buổi ${r.session_no}` : ''}${r.content ? ` · ${r.content}` : ''}${r.note ? ` · ${r.note}` : ''}` },
-      h('i', {}), h('em', {}, SHIFT_SHORT[r.shift] ?? '?'), h('span', {}, label(r))),
+      h('span', {}, 'Bấm một ngày để xem chi tiết · Cập nhật từ bảng Calendar trên Google Sheet · Nội dung buổi lấy từ Calendar, nếu trống thì theo giáo trình của lớp')],
+    onExport: exportTeaching,
+    pillOf: (r) => h('span', { class: `cal-pill has-content sh-${r.shift ?? 'none'} ${NOTE_CLASS(r.note)}`,
+      title: `${label(r)}${r.session_no ? ` · buổi ${r.session_no}` : ''}${r.content ? ` · ${r.content}` : ''}${r.note ? ` · ${r.note}` : ''}${r.planned ? ' · lịch dự kiến' : ''}` },
+      h('i', {}), h('em', {}, SHIFT_SHORT[r.shift] ?? '?'),
+      h('div', { class: 'pc' }, h('b', {}, `${label(r)}${r.session_no ? ` · B${r.session_no}` : ''}`), r.content ? h('small', {}, r.content) : null)),
     cardOf: (r) => h(byId.has(r.class_id) ? 'a' : 'div', { class: `cal-ev open sh-${r.shift ?? 'none'}`, href: byId.has(r.class_id) ? `#/c/${r.class_id}/dashboard` : null, title: r.class_code ?? r.short_code },
       h('div', { class: 'cal-ev-top' }, h('span', { class: 'cal-time' }, SHIFT_LABEL[r.shift] ?? 'Chưa rõ ca'),
-        r.note ? h('span', { class: `cal-tag ${NOTE_CLASS(r.note)}` }, r.note) : null),
+        r.note ? h('span', { class: `cal-tag ${NOTE_CLASS(r.note)}` }, r.note) : null,
+        r.planned ? h('span', { class: 'cal-tag', title: 'Tự sinh từ ngày khai giảng, chưa có trong bảng Calendar' }, 'Dự kiến') : null),
       h('div', { class: 'cal-ev-title' }, label(r), r.session_no ? h('span', { class: 'muted small' }, ` · Buổi ${r.session_no}`) : null),
       r.content ? h('div', { class: 'cal-ev-sub' }, r.content) : null,
       h('div', { class: 'cal-ev-meta' }, icon('students'), `${r.mode ?? '—'}${r.segment ? ` · ${r.segment}` : ''}`),
@@ -182,6 +192,15 @@ function teachingCalendar(state, rows) {
     emptyNote: rows.length ? null : h('p', { class: 'muted small cal-empty-note' },
       'Chưa có buổi học nào. Lịch giảng dạy được lấy từ bảng Calendar trên Google Sheet (script sync-schedule.gs).'),
   });
+}
+
+// Tải file Excel lịch tháng (máy chủ dựng, khổ A4 nằm ngang) về máy
+async function exportTeaching({ ym, program }) {
+  const res = await fetch(`/api/schedule/teaching/export?month=${ym}${program ? `&program=${encodeURIComponent(program)}` : ''}`, { credentials: 'same-origin' });
+  if (!res.ok) { let msg = `Lỗi ${res.status}`; try { msg = (await res.json()).error || msg; } catch { /* không có body */ } throw new Error(msg); }
+  const a = h('a', { href: URL.createObjectURL(await res.blob()), download: `lich-giang-${ym}${program ? `-${program}` : ''}.xlsx` });
+  document.body.append(a); a.click(); a.remove();
+  toast('Đã tải lịch giảng tháng ' + ym.slice(5) + '/' + ym.slice(0, 4));
 }
 
 const TABS = [['open', 'Lịch khai giảng'], ['teach', 'Lịch giảng dạy']];
