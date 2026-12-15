@@ -287,6 +287,27 @@ a:hover { color: var(--gold-2); }
 .cal-pill em { flex: none; font-style: normal; font-weight: 700; color: var(--sc, var(--muted)); }
 .cal-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .cal-more { font-size: .68rem; color: var(--muted); padding-left: .35rem; font-weight: 600; }
+/* Lịch giảng dạy theo mẫu lịch Excel: màu chữ theo loại buổi */
+.kind-b2c { --k: #2f6fdb; } .kind-b2b { --k: #d7263d; } .kind-open { --k: #2e9e5b; } .kind-close { --k: #e88a1a; }
+.cal-legend .lg { background: var(--k, var(--sc, var(--muted))); }
+.cal-legend span[class^="kind-"] { color: var(--k); font-weight: 650; }
+.cal-pill.tx { background: none; padding: .08rem .1rem; align-items: flex-start; }
+.cal-pill.tx i { background: var(--k); margin-top: .35rem; }
+.cal-pill.tx .pc b { white-space: normal; overflow: visible; color: var(--k); font-weight: 650; font-size: .72rem; line-height: 1.3; }
+.cal-ev.kind-b2c, .cal-ev.kind-b2b, .cal-ev.kind-open, .cal-ev.kind-close { border-left-color: var(--k); }
+.cal-ev-wrap { position: relative; }
+.cal-ev-wrap .cal-edit { position: absolute; right: .4rem; bottom: .4rem; }
+.cal-edit { font: inherit; font-size: .72rem; font-weight: 600; padding: .2rem .6rem; border-radius: 999px; cursor: pointer; }
+.cal-detail-head .cal-edit { margin-left: auto; }
+.cal-notes { margin-top: .9rem; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .6rem .8rem; background: var(--solid-2); }
+.cal-notes-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; letter-spacing: .06em; }
+.cal-notes-text { white-space: pre-wrap; font-size: .85rem; line-height: 1.5; }
+.sf-modal { width: min(660px, 100%); }
+.sf-stack { display: grid; gap: .4rem; }
+.sf-days { display: flex; flex-wrap: wrap; gap: .35rem; }
+.sf-day { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .55rem; border: 1px solid var(--border); border-radius: 999px; font-size: .82rem; cursor: pointer; color: var(--text); }
+.sf-check { display: flex; align-items: center; gap: .5rem; font-size: .85rem; color: var(--text); margin-bottom: .3rem; }
+.sf-preview { line-height: 1.6; padding: .5rem .7rem; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
 .cal-day-panel { margin-top: 1rem; }
 .cal-detail-head { display: flex; align-items: baseline; gap: .6rem; margin-bottom: .7rem; font-size: 1rem; }
 .cal-detail-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .6rem; }

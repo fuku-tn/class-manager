@@ -36,6 +36,7 @@ test('đọc ca, ngày, bảng: S/T/C, yyyy-mm-dd và dd/mm/yyyy; mã khóa chu�
 
 before(async () => {
   process.env.SYNC_TOKEN = TOKEN;
+  process.env.SCHEDULE_SHEET_CUTOFF = '2999-01-01';   // các test cũ dùng ngày tương đối: tắt chuyển nguồn 1/2027 (có test riêng bên dưới)
   t = await startTestApp();
   await t.addUser('admin@x.com', 'admin');
   const gvId = await t.addUser('gv@x.com', 'instructor');
@@ -48,7 +49,7 @@ before(async () => {
   await admin.put(`/api/users/${gvId}/classes`, { class_ids: [c1] });
   await admin.put(`/api/users/${gId}/classes`, { class_ids: [c1] });
 });
-after(async () => { delete process.env.SYNC_TOKEN; await t.close(); });
+after(async () => { delete process.env.SYNC_TOKEN; delete process.env.SCHEDULE_SHEET_CUTOFF; await t.close(); });
 
 const all = () => t.db.all('select short_code, session_date::text d, shift, session_no, note, class_id from teaching_schedule order by 1, 2');
 
@@ -209,9 +210,11 @@ test('nội dung buổi: dòng tự sinh/để trống lấy module theo giáo t
   };
   const a = await load(admin, 'month=2031-03');
   assert.match(a.r.disposition, /lich-giang-2031-03\.xlsx/);
-  assert.match(a.grid, /LỊCH GIẢNG DẠY — THÁNG 03\/2031/);
-  assert.match(a.grid, /BIE102 · Buổi 2 — Data Model/);
-  assert.match(a.grid, /Sáng · BIE102 · Buổi 1 — Power Query \(Bùi Trường Sơn\) \[Khai giảng\]/);
+  assert.match(a.grid, /Tháng 3/);
+  assert.match(a.grid, /2031/);
+  assert.match(a.grid, /\[T\] BIE102 - Data Model \(SS2\) - Offline \*/);          // đúng dạng lịch mẫu: [ca] LỚP - nội dung (SSn) - hình thức
+  assert.match(a.grid, /\[S\] Khai giảng BIE102 \(SS1\) - Offline/);
+  assert.match(a.grid, /CHÚ THÍCH/); assert.match(a.grid, /GHI CHÚ/);
   assert.match(a.grid, /XYZ999/);                       // admin thấy lớp ngoài app
   assert.ok(!/Tháng khác/.test(a.grid) && !/Tháng khác/.test(a.list));   // chỉ đúng tháng
   const ps = a.wb.getWorksheet('Lịch tháng').pageSetup;
@@ -221,4 +224,83 @@ test('nội dung buổi: dòng tự sinh/để trống lấy module theo giáo t
   assert.equal((await load(guest, 'month=2031-03')).r.status, 200);   // khách xem được như trang Lịch
   const none = await load(admin, 'month=2031-03&program=EBA');
   assert.ok(!/BIE102/.test(none.grid));                              // lọc chương trình
+});
+
+test('lịch nhập trong webapp từ 1/2027: đồng bộ Sheet không xóa/đè dòng nhập tay; thêm một buổi, cả chuỗi, sửa/xóa, ghi chú tháng, quyền', async () => {
+  process.env.SCHEDULE_SHEET_CUTOFF = '2027-01-01';
+  try {
+    await t.db.run('delete from teaching_schedule');
+    const lyId = await t.addUser('ly@x.com', 'instructor');
+    await admin.put(`/api/users/${lyId}/all-classes`, { can_all_classes: true });
+    const ly = await t.login('ly@x.com');
+    const body = (o = {}) => ({ class_id: c1, date: '2027-01-12', shift: 'evening', session_no: 1, mode: 'Off', segment: 'B2C', ...o });
+
+    // quyền: khách, giảng viên thường bị chặn; admin và "Sửa mọi lớp" được
+    assert.equal((await guest.post('/api/schedule/teaching', body())).status, 403);
+    assert.equal((await gv.post('/api/schedule/teaching', body())).status, 403);
+    assert.equal((await gv.put('/api/schedule/notes', { month: '2027-01', body: 'x' })).status, 403);
+    // đầu vào sai
+    assert.equal((await admin.post('/api/schedule/teaching', body({ date: '2027-02-31' }))).status, 400);
+    assert.equal((await admin.post('/api/schedule/teaching', body({ shift: 'night' }))).status, 400);
+    assert.equal((await admin.post('/api/schedule/teaching', body({ session_no: 0 }))).status, 400);
+    assert.equal((await admin.post('/api/schedule/teaching', body({ class_id: 999999 }))).status, 400);
+    assert.equal((await admin.post('/api/schedule/teaching', { date: '2027-01-12', shift: 'morning' })).status, 400);   // thiếu lớp/tên
+
+    // thêm một buổi (lớp trong app) và một buổi B2B theo tên công ty (class_id null) — ai cũng thấy
+    const one = await ly.post('/api/schedule/teaching', body({ content: 'Power Query', note: 'Khai giảng' }));
+    assert.equal(one.status, 201);
+    assert.equal((await admin.post('/api/schedule/teaching', { label: 'Bosch', date: '2027-01-13', shift: 'morning', segment: 'B2B', mode: 'Off', content: 'Data-Driven Decision Making', session_no: 1 })).status, 201);
+    const seen = (await gv.get('/api/schedule/teaching')).body;
+    assert.ok(seen.some((r) => r.short_code === 'Bosch' && r.manual === true && r.class_id === null));
+    assert.ok(seen.some((r) => r.id === one.body.id && r.manual === true && r.content === 'Power Query'));
+
+    // đồng bộ Sheet: dòng Sheet trước 1/2027 thay như cũ, dòng từ 1/2027 bị bỏ qua, dòng nhập tay còn nguyên
+    const r1 = await post([row('2026-12-20', 'T', 'BIE102', 'Từ Sheet', 1), row('2027-01-20', 'T', 'BIE102', 'Sheet sau chuyển nguồn', 2)]);
+    assert.equal(r1.status, 200); assert.equal(r1.body.skipped_after_cutoff, 1);
+    let list = (await admin.get('/api/schedule/teaching')).body;
+    assert.ok(list.some((r) => r.content === 'Từ Sheet'));
+    assert.ok(!list.some((r) => r.content === 'Sheet sau chuyển nguồn'));
+    assert.ok(list.some((r) => r.id === one.body.id) && list.some((r) => r.short_code === 'Bosch'));
+    assert.equal((await post([row('2026-12-21', 'T', 'BIE102', 'Lượt hai', 1)])).status, 200);   // lượt Sheet sau vẫn giữ dòng nhập tay
+    list = (await admin.get('/api/schedule/teaching')).body;
+    assert.ok(!list.some((r) => r.content === 'Từ Sheet') && list.some((r) => r.content === 'Lượt hai') && list.some((r) => r.id === one.body.id));
+
+    // sửa / xóa: dòng nhập tay sửa được; dòng Sheet 409
+    assert.equal((await admin.put(`/api/schedule/teaching/${one.body.id}`, body({ content: 'Power Query 2', date: '2027-01-14', note: '' }))).status, 200);
+    const sheetRow = list.find((r) => r.content === 'Lượt hai');
+    assert.equal((await admin.put(`/api/schedule/teaching/${sheetRow.id}`, body())).status, 409);
+    assert.equal((await admin.del(`/api/schedule/teaching/${sheetRow.id}`)).status, 409);
+    assert.equal((await gv.del(`/api/schedule/teaching/${one.body.id}`)).status, 403);
+    assert.equal((await admin.del('/api/schedule/teaching/999999')).status, 404);
+
+    // cả chuỗi: thứ 2 + thứ 4 từ 2027-02-01 (thứ Hai), 4 buổi; xem trước không ghi
+    const ser = { class_id: c2, start_date: '2027-02-01', weekdays: [1, 3], count: 4, first_no: 1, shift: 'evening', mode: 'Off', segment: 'B2C', mark_open: true, mark_close: true };
+    const pre = await admin.post('/api/schedule/teaching/series', { ...ser, dry_run: true });
+    assert.deepEqual(pre.body.items.map((x) => x.date), ['2027-02-01', '2027-02-03', '2027-02-08', '2027-02-10']);
+    assert.deepEqual(pre.body.items.map((x) => x.note), ['Khai giảng', null, null, 'Bế giảng']);
+    assert.equal((await t.db.one("select count(*)::int as n from teaching_schedule where short_code = 'BIH098'")).n, 0);
+    assert.equal((await admin.post('/api/schedule/teaching/series', { ...ser, weekdays: [] })).status, 400);
+    assert.equal((await admin.post('/api/schedule/teaching/series', { ...ser, count: 61 })).status, 400);
+    const made = await admin.post('/api/schedule/teaching/series', ser);
+    assert.deepEqual([made.status, made.body.inserted, made.body.skipped], [201, 4, 0]);
+    assert.equal((await admin.post('/api/schedule/teaching/series', ser)).body.inserted, 0);   // chạy lại: không nhân đôi
+    const bih = (await admin.get('/api/schedule/teaching')).body.filter((r) => r.short_code === 'BIH098' && r.manual);
+    assert.deepEqual(bih.map((r) => r.session_no), [1, 2, 3, 4]);
+    // lịch tự sinh nối tiếp không đụng dòng nhập tay, và đồng bộ Sheet lần nữa vẫn giữ chuỗi
+    assert.equal((await post([row('2026-12-22', 'T', 'BIE102', 'Lượt ba', 1)])).status, 200);
+    assert.equal((await admin.get('/api/schedule/teaching')).body.filter((r) => r.short_code === 'BIH098' && r.manual).length, 4);
+
+    // ghi chú tháng: lưu, đọc (ai cũng đọc), vào file Excel; tháng sai 400
+    assert.equal((await ly.put('/api/schedule/notes', { month: '2027-01', body: '• Bosch: Sáng 9h – 11h30' })).status, 200);
+    assert.equal((await guest.get('/api/schedule/notes?month=2027-01')).body.body, '• Bosch: Sáng 9h – 11h30');
+    assert.equal((await guest.get('/api/schedule/notes?month=2027-02')).body.body, '');
+    assert.equal((await admin.put('/api/schedule/notes', { month: '2027-13', body: 'x' })).status, 400);
+    const ExcelJS = require('exceljs');
+    const xr = await admin.raw('/api/schedule/teaching/export?month=2027-01');
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(xr.buf);
+    const cells = []; wb.getWorksheet('Lịch tháng').eachRow((rw) => rw.eachCell((c) => cells.push(c.value?.richText ? c.value.richText.map((x) => x.text).join('') : String(c.value ?? ''))));
+    const all = cells.join('\n');
+    assert.match(all, /Bosch: Sáng 9h – 11h30/);
+    assert.match(all, /\[S\] Bosch - Data-Driven Decision Making \(SS1\) - Off/);
+  } finally { process.env.SCHEDULE_SHEET_CUTOFF = '2999-01-01'; }
 });

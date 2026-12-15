@@ -2,7 +2,7 @@
 // Sheet là bản chuẩn: mỗi lượt đồng bộ THAY TOÀN BỘ lịch (có chốt chặn nếu Sheet bỗng ít dòng hơn hẳn). Chỉ đọc các cột trong SCHEDULE_COLUMNS.
 // Không có dữ liệu học viên hay tiền. Mã khóa chuẩn hóa như điểm: "BIH98" → BIH098 (normalizeCourse).
 const { normalizeCourse } = require('./importPoints');
-const { normalizeSchedule, GENERATED } = require('./scheduleRules');
+const { normalizeSchedule, GENERATED, sheetCutoff } = require('./scheduleRules');
 
 const SCHEDULE_COLUMNS = ['NGÀY', 'BUỔI', 'KHÓA', 'NỘI DUNG', 'SỐ BUỔI', 'HÌNH THỨC', 'LOẠI', 'GHI CHÚ', 'GIẢNG VIÊN'];
 const MIN_KEEP_RATIO = 0.5;   // lượt mới ít hơn 50% số dòng đang có (khi đã có ≥ 20 dòng) → từ chối, không ghi gì
@@ -65,15 +65,19 @@ function parseScheduleRows(table) {
 
 async function importSchedule(db, table, { dryRun = false } = {}) {
   const parsed = parseScheduleRows(table);
+  // Từ ngày chuyển nguồn (1/2027) lịch nhập trong webapp: dòng Sheet từ ngày đó trở đi bị bỏ qua
+  const cutoff = sheetCutoff();
+  const afterCutoff = parsed.rows.filter((r) => r.date >= cutoff).length;
+  parsed.rows = parsed.rows.filter((r) => r.date < cutoff);
   const summary = {
-    rows: parsed.total, valid: parsed.rows.length, skipped_bad_date: parsed.skipped.bad_date, skipped_no_course: parsed.skipped.no_course,
+    rows: parsed.total, valid: parsed.rows.length, skipped_bad_date: parsed.skipped.bad_date, skipped_no_course: parsed.skipped.no_course, skipped_after_cutoff: afterCutoff,
     unknown_class: 0, inserted: 0, removed: 0, replaced: false, class_ids: [],
     examples: { bad_date: [...parsed.examples.bad_date], no_course: [...parsed.examples.no_course], unknown_class: [] },
   };
   const ROLLBACK = Symbol('rollback');
   try {
     await db.tx(async (t) => {
-      const before = (await t.one("select count(*)::int as n from teaching_schedule where content is distinct from $1", [GENERATED])).n;   // chốt chặn chỉ đếm dòng từ Sheet, không đếm dòng tự sinh
+      const before = (await t.one("select count(*)::int as n from teaching_schedule where manual is false and session_date < $2::date and content is distinct from $1", [GENERATED, cutoff])).n;   // chốt chặn chỉ đếm dòng từ Sheet, không đếm dòng tự sinh
       if (before >= MIN_GUARD_ROWS && parsed.rows.length < before * MIN_KEEP_RATIO) {
         const e = new Error(`Lịch mới chỉ có ${parsed.rows.length} dòng hợp lệ so với ${before} dòng đang có — nghi Sheet lỗi, không cập nhật`);
         e.status = 409; e.expose = true; throw e;
@@ -87,7 +91,7 @@ async function importSchedule(db, table, { dryRun = false } = {}) {
       summary.examples.unknown_class = [...unknown].slice(0, 10);
       summary.class_ids = [...new Set(parsed.rows.map((r) => r.class_id).filter(Boolean))];
       summary.removed = before;
-      await t.run('delete from teaching_schedule');
+      await t.run('delete from teaching_schedule where manual is false and session_date < $1::date', [cutoff]);
       if (parsed.rows.length) {
         const col = (f) => parsed.rows.map(f);
         await t.run(

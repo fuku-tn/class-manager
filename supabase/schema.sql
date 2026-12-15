@@ -322,9 +322,18 @@ create table if not exists teaching_schedule (
   segment      text,                                               -- B2C / B2B
   note         text,                                               -- vd Khai giảng, Bế giảng
   instructor   text,                                               -- cột "Giảng viên" (tùy chọn, chưa có trong Sheet)
+  manual       boolean not null default false,                     -- nhập tay trong webapp (từ 1/2027): đồng bộ Sheet không xóa
   updated_at   timestamptz not null default now()
 );
 alter table teaching_schedule enable row level security;
+-- Ghi chú tháng của lịch giảng (khung "GHI CHÚ")
+create table if not exists schedule_notes (
+  month      text primary key check (month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  body       text not null default '',
+  updated_by bigint references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table schedule_notes enable row level security;
 create index if not exists idx_teaching_schedule_date on teaching_schedule (session_date);
 create index if not exists idx_teaching_schedule_class on teaching_schedule (class_id);
 

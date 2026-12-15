@@ -27,6 +27,10 @@ function defaultInstructor(short, sessionNo) {
   return null;
 }
 
+// Từ ngày này lịch giảng nhập ngay trong webapp (chủ dự án chốt 15/12/2026): đồng bộ Google Sheet chỉ thay các dòng TRƯỚC ngày này,
+// bỏ qua dòng Sheet từ ngày này trở đi, và không bao giờ xóa dòng nhập tay (manual). Biến môi trường chỉ để test đổi.
+const sheetCutoff = () => process.env.SCHEDULE_SHEET_CUTOFF || '2027-01-01';
+
 const dayNum = (s) => Math.round(Date.parse(`${String(s).slice(0, 10)}T00:00:00Z`) / 864e5);
 
 // `t` là transaction (db.tx). Trả số liệu để đưa vào báo cáo đồng bộ.
@@ -36,14 +40,14 @@ async function normalizeSchedule(t) {
   const firsts = await t.all(
     `select c.id, c.short_code, c.start_date::text as start_date, min(s.session_date)::text as first_date, min(s.session_no) as first_no
        from classes c join teaching_schedule s on s.class_id = c.id
-      where c.start_date is not null group by c.id`);
+      where c.start_date is not null and s.manual is false group by c.id`);
   // Lịch chỉ có các buổi sau (vd buổi 6–8, 17–21) thì ngày đầu KHÔNG phải ngày khai giảng: không dời.
   for (const f of firsts) {
     if (f.first_no !== 1) continue;
     const delta = dayNum(f.start_date) - dayNum(f.first_date);
     if (!delta) continue;
     if (delta % 7 !== 0) { out.misaligned_classes++; continue; }
-    await t.run('update teaching_schedule set session_date = session_date + $2::int, updated_at = now() where class_id = $1', [f.id, delta]);
+    await t.run('update teaching_schedule set session_date = session_date + $2::int, updated_at = now() where class_id = $1 and manual is false', [f.id, delta]);
     out.aligned_classes++;
   }
   out.generated_classes = 0; out.generated_rows = 0;
@@ -109,4 +113,4 @@ async function refreshSchedule(db) {
   try { return await db.tx((t) => normalizeSchedule(t)); } catch (e) { console.error('[lịch giảng] không làm mới được:', e.message); return null; }
 }
 
-module.exports = { GENERATED, refreshSchedule, normalizeSchedule, defaultInstructor, programOf, AN, SON };
+module.exports = { GENERATED, sheetCutoff, refreshSchedule, normalizeSchedule, defaultInstructor, programOf, AN, SON };

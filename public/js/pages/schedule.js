@@ -5,6 +5,7 @@
 //    ngày, ca S/C/T, khóa, nội dung, số buổi, hình thức, loại, ghi chú (Khai giảng / Bế giảng), giảng viên nếu có.
 // Mỗi người chỉ thấy lớp mình có quyền (máy chủ lọc).
 import { get } from '../api.js';
+import { openScheduleForm, openNotesForm } from './schedule-form.js';
 import { h, icon, setChildren, toast } from '../ui.js';
 import { classDisplayName, SHIFT_LABEL, PROGRAM_NAMES, formatDays, openingShift } from '../class-filter.mjs';
 
@@ -28,7 +29,9 @@ const segLabel = (c) => [c.is_b2c && 'B2C', c.is_b2b && 'B2B'].filter(Boolean).j
 // Khung lịch tháng dùng chung. opts:
 //   title, programs[], eventsOn(date, program) → mảng sự kiện đã sắp xếp, countIn('yyyy-mm', program) → số sự kiện trong tháng,
 //   countWord ('khai giảng' | 'buổi'), pillOf(ev), cardOf(ev), detailWord ('lớp khai giảng' | 'buổi học'), legend[], emptyNote,
-//   onExport({ ym: 'yyyy-mm', program }) → nút "Xuất Excel" (chỉ lịch giảng dạy)
+//   onExport({ ym: 'yyyy-mm', program }) → nút "Xuất Excel" (chỉ lịch giảng dạy); onAdd() → nút "Thêm lịch" (chỉ người được sửa);
+//   detailExtra(date) → nút trong phần chi tiết ngày; footer (node) + onPaint(ym) → khung GHI CHÚ dưới lịch.
+//   Trả về phần tử gốc có thêm root.goto('yyyy-mm-dd') và root.repaint().
 function monthCalendar(opts) {
   const today = todayVN();
   let month = monthStart(today);
@@ -79,7 +82,8 @@ function monthCalendar(opts) {
     setChildren(detail,
       h('div', { class: 'cal-detail-head' },
         h('b', {}, `${DOW_LONG[selected.getUTCDay()]}, ${fmt(selected)}`),
-        h('span', { class: 'muted small' }, evs.length ? `${evs.length} ${opts.detailWord}` : `Không có ${opts.detailWord}`)),
+        h('span', { class: 'muted small' }, evs.length ? `${evs.length} ${opts.detailWord}` : `Không có ${opts.detailWord}`),
+        opts.detailExtra ? opts.detailExtra(selected) : null),
       evs.length ? h('div', { class: 'cal-detail-list' }, evs.map(opts.cardOf)) : null);
   }
 
@@ -106,6 +110,7 @@ function monthCalendar(opts) {
     }
     grid.replaceChildren(...['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((x) => h('div', { class: 'cal-dowh' }, x)), ...cells);
     paintDetail();
+    opts.onPaint?.(`${y}-${String(mo + 1).padStart(2, '0')}`);
   }
 
   const exportBtn = opts.onExport ? h('button', { type: 'button', class: 'cal-export', title: 'Tải lịch tháng đang xem ra Excel (khổ A4 nằm ngang, sẵn sàng để in)' }, icon('download'), h('span', {}, 'Xuất Excel')) : null;
@@ -114,6 +119,8 @@ function monthCalendar(opts) {
     try { await opts.onExport({ ym: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, '0')}`, program }); }
     catch (e) { toast(e.message, true); } finally { exportBtn.disabled = false; }
   });
+  const addBtn = opts.onAdd ? h('button', { type: 'button', class: 'cal-export primary', title: 'Thêm buổi giảng mới' }, h('span', {}, '+ Thêm lịch')) : null;
+  addBtn?.addEventListener('click', () => opts.onAdd());
   const nav = (n) => () => {
     month = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + n, 1));
     selected = month.getUTCFullYear() === today.getUTCFullYear() && month.getUTCMonth() === today.getUTCMonth() ? today : month;
@@ -128,12 +135,15 @@ function monthCalendar(opts) {
           h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Tháng sau', onclick: nav(1) }, '›'),
           h('button', { type: 'button', class: 'cal-today', onclick: () => { month = monthStart(today); selected = today; paint(); } }, 'Hôm nay')),
         h('h1', { class: 'cal-title' }, opts.title),
-        h('div', { class: 'cal-tools' }, progSel, opts.onExport ? exportBtn : null, h('div', { class: 'cal-pick-wrap' }, pickBtn, pop))),
+        h('div', { class: 'cal-tools' }, progSel, addBtn, opts.onExport ? exportBtn : null, h('div', { class: 'cal-pick-wrap' }, pickBtn, pop))),
       h('div', { class: 'cal-legend muted small' }, opts.legend),
       grid,
+      opts.footer ?? null,
       opts.emptyNote ?? null),
     h('section', { class: 'cal cal-day-panel' }, detail));
   paint();
+  root.goto = (isoDate) => { const d = parse(isoDate); if (d) { month = monthStart(d); selected = d; paint(); } };
+  root.repaint = paint;
   return root;
 }
 
@@ -162,36 +172,88 @@ function openingCalendar(state) {
 
 // ---------- Lịch giảng dạy ----------
 const NOTE_CLASS = (note) => (/khai\s*gi[ảa]ng/i.test(note ?? '') ? 'note-open' : /b[ếe]\s*gi[ảa]ng/i.test(note ?? '') ? 'note-close' : '');
-function teachingCalendar(state, rows) {
+// Loại buổi quyết định màu chữ như lịch Excel mẫu: B2C xanh dương · B2B đỏ · Khai giảng xanh lá · Bế giảng cam
+const KIND_LABEL = { b2c: 'B2C', b2b: 'B2B', open: 'Khai giảng', close: 'Bế giảng' };
+const SHIFT_LETTER = { morning: 'S', afternoon: 'C', evening: 'T', full_day: 'N' };
+function kindOf(r) {
+  const t = `${r.note ?? ''} ${r.content ?? ''}`;
+  if (/khai\s*gi[ảa]ng/i.test(t)) return 'open';
+  if (/b[ếe]\s*gi[ảa]ng/i.test(t)) return 'close';
+  return String(r.segment ?? '').toUpperCase() === 'B2B' ? 'b2b' : 'b2c';
+}
+const canEditSchedule = (u) => u?.role === 'admin' || (u?.role !== 'guest' && u?.can_all_classes === true);
+
+function teachingCalendar(state, initialRows) {
+  const rows = [...initialRows];
   const byId = new Map(state.classes.map((c) => [c.id, c]));
+  const editor = canEditSchedule(state.user);
   const label = (r) => (byId.has(r.class_id) ? classDisplayName(byId.get(r.class_id)) : r.short_code);
+  // "[T] BIH 106 - Power Query (SS5) - Off"; Khai giảng/Bế giảng: "[C] Khai giảng BIE 108 (SS1) - Off"
+  const lineOf = (r) => {
+    const k = kindOf(r); const openClose = k === 'open' || k === 'close';
+    return `[${SHIFT_LETTER[r.shift] ?? '?'}] ${openClose ? `${KIND_LABEL[k]} ` : ''}${label(r)}${!openClose && r.content ? ` - ${r.content}` : ''}${r.session_no ? ` (SS${r.session_no})` : ''}${r.mode ? ` - ${r.mode}` : ''}${r.planned ? ' *' : ''}`;
+  };
   const sorter = (a, b) => (SHIFT_ORDER[a.shift] ?? 9) - (SHIFT_ORDER[b.shift] ?? 9) || label(a).localeCompare(label(b)) || (a.session_no ?? 0) - (b.session_no ?? 0);
   const programOf = (r) => r.program ?? /^[A-Z]+/.exec(r.short_code)?.[0] ?? '';
-  return monthCalendar({
+  const instructors = () => [...new Set(rows.map((r) => r.instructor).filter(Boolean))];
+  const reload = async (isoDate) => {
+    try { rows.splice(0, rows.length, ...(await get('/api/schedule/teaching'))); } catch (e) { toast(e.message, true); }
+    if (isoDate) cal.goto(isoDate); else cal.repaint();
+  };
+  const openForm = (extra = {}) => openScheduleForm({ classes: state.classes, instructors: instructors(), onSaved: reload, ...extra });
+
+  // ---- Khung GHI CHÚ của tháng (ai cũng xem, người được sửa có nút Sửa)
+  const notesCache = new Map();
+  const notesBody = h('div', { class: 'cal-notes-body' });
+  let notesMonth = '';
+  const paintNotes = () => {
+    const txt = notesCache.get(notesMonth);
+    notesBody.replaceChildren(txt ? h('div', { class: 'cal-notes-text' }, txt) : h('span', { class: 'muted small' }, txt === undefined ? 'Đang tải…' : 'Chưa có ghi chú cho tháng này.'));
+  };
+  const notesBox = h('section', { class: 'cal-notes' },
+    h('div', { class: 'cal-notes-head' }, h('b', {}, 'GHI CHÚ'),
+      editor ? h('button', { type: 'button', class: 'cal-edit', onclick: () => openNotesForm({ month: notesMonth, body: notesCache.get(notesMonth) ?? '', onSaved: (v) => { notesCache.set(notesMonth, v); paintNotes(); } }) }, 'Sửa ghi chú') : null),
+    notesBody);
+  const onPaint = async (ym) => {
+    notesMonth = ym; paintNotes();
+    if (notesCache.has(ym)) return;
+    try { const r = await get(`/api/schedule/notes?month=${ym}`); notesCache.set(ym, r.body ?? ''); } catch { notesCache.set(ym, ''); }
+    if (notesMonth === ym) paintNotes();
+  };
+
+  const cal = monthCalendar({
     title: 'Lịch giảng dạy',
     programs: [...new Set(rows.map(programOf).filter(Boolean))].sort(),
     eventsOn: (d, program) => rows.filter((r) => r.session_date === iso(d) && (!program || programOf(r) === program)).sort(sorter),
     countIn: (ym, program) => rows.filter((r) => r.session_date.startsWith(ym) && (!program || programOf(r) === program)).length,
     countWord: 'buổi', detailWord: 'buổi học', moreWord: 'buổi',
-    legend: [SHIFT_KEYS.map((k) => h('span', {}, h('i', { class: `lg sh-${k}` }), SHIFT_LABEL[k])),
-      h('span', {}, h('i', { class: 'lg-bar note-open' }), 'Khai giảng'), h('span', {}, h('i', { class: 'lg-bar note-close' }), 'Bế giảng'),
-      h('span', {}, 'Bấm một ngày để xem chi tiết · Cập nhật từ bảng Calendar trên Google Sheet · Nội dung buổi lấy từ Calendar, nếu trống thì theo giáo trình của lớp')],
+    legend: [Object.entries(KIND_LABEL).map(([k, v]) => h('span', { class: `kind-${k}` }, h('i', { class: 'lg' }), v)),
+      h('span', {}, '[S] Sáng · [C] Chiều · [T] Tối'),
+      h('span', {}, 'Bấm một ngày để xem chi tiết · Từ 1/2027 lịch nhập ngay trong webapp (trước đó lấy từ Google Sheet) · * = lịch dự kiến')],
     onExport: exportTeaching,
-    pillOf: (r) => h('span', { class: `cal-pill has-content sh-${r.shift ?? 'none'} ${NOTE_CLASS(r.note)}`,
-      title: `${label(r)}${r.session_no ? ` · buổi ${r.session_no}` : ''}${r.content ? ` · ${r.content}` : ''}${r.note ? ` · ${r.note}` : ''}${r.planned ? ' · lịch dự kiến' : ''}` },
-      h('i', {}), h('em', {}, SHIFT_SHORT[r.shift] ?? '?'),
-      h('div', { class: 'pc' }, h('b', {}, `${label(r)}${r.session_no ? ` · B${r.session_no}` : ''}`), r.content ? h('small', {}, r.content) : null)),
-    cardOf: (r) => h(byId.has(r.class_id) ? 'a' : 'div', { class: `cal-ev open sh-${r.shift ?? 'none'}`, href: byId.has(r.class_id) ? `#/c/${r.class_id}/dashboard` : null, title: r.class_code ?? r.short_code },
-      h('div', { class: 'cal-ev-top' }, h('span', { class: 'cal-time' }, SHIFT_LABEL[r.shift] ?? 'Chưa rõ ca'),
-        r.note ? h('span', { class: `cal-tag ${NOTE_CLASS(r.note)}` }, r.note) : null,
-        r.planned ? h('span', { class: 'cal-tag', title: 'Tự sinh từ ngày khai giảng, chưa có trong bảng Calendar' }, 'Dự kiến') : null),
-      h('div', { class: 'cal-ev-title' }, label(r), r.session_no ? h('span', { class: 'muted small' }, ` · Buổi ${r.session_no}`) : null),
-      r.content ? h('div', { class: 'cal-ev-sub' }, r.content) : null,
-      h('div', { class: 'cal-ev-meta' }, icon('students'), `${r.mode ?? '—'}${r.segment ? ` · ${r.segment}` : ''}`),
-      h('div', { class: 'cal-ev-meta muted' }, r.instructor ? `GV: ${r.instructor}` : 'GV: chờ phân công')),
+    onAdd: editor ? () => openForm() : null,
+    detailExtra: editor ? (d) => h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ date: iso(d) }) }, '+ Thêm buổi ngày này') : null,
+    footer: notesBox, onPaint,
+    pillOf: (r) => h('span', { class: `cal-pill tx kind-${kindOf(r)}`,
+      title: `${label(r)}${r.session_no ? ` · buổi ${r.session_no}` : ''}${r.content ? ` · ${r.content}` : ''}${r.instructor ? ` · GV: ${r.instructor}` : ''}${r.planned ? ' · lịch dự kiến' : ''}` },
+      h('i', {}), h('div', { class: 'pc' }, h('b', {}, lineOf(r)))),
+    cardOf: (r) => {
+      const card = h(byId.has(r.class_id) ? 'a' : 'div', { class: `cal-ev open sh-${r.shift ?? 'none'} kind-${kindOf(r)}`, href: byId.has(r.class_id) ? `#/c/${r.class_id}/dashboard` : null, title: r.class_code ?? r.short_code },
+        h('div', { class: 'cal-ev-top' }, h('span', { class: 'cal-time' }, SHIFT_LABEL[r.shift] ?? 'Chưa rõ ca'),
+          r.note ? h('span', { class: `cal-tag ${NOTE_CLASS(r.note)}` }, r.note) : null,
+          r.planned ? h('span', { class: 'cal-tag', title: 'Tự sinh từ ngày khai giảng, chưa có lịch thật' }, 'Dự kiến') : null),
+        h('div', { class: 'cal-ev-title' }, label(r), r.session_no ? h('span', { class: 'muted small' }, ` · Buổi ${r.session_no}`) : null),
+        r.content ? h('div', { class: 'cal-ev-sub' }, r.content) : null,
+        h('div', { class: 'cal-ev-meta' }, icon('students'), `${r.mode ?? '—'}${r.segment ? ` · ${r.segment}` : ''}`),
+        h('div', { class: 'cal-ev-meta muted' }, r.instructor ? `GV: ${r.instructor}` : 'GV: chờ phân công'));
+      if (!editor || !(r.manual || r.planned)) return card;
+      return h('div', { class: 'cal-ev-wrap' }, card,
+        h('button', { type: 'button', class: 'cal-edit', onclick: () => openForm({ row: r }) }, r.planned ? 'Chốt & sửa' : 'Sửa'));
+    },
     emptyNote: rows.length ? null : h('p', { class: 'muted small cal-empty-note' },
-      'Chưa có buổi học nào. Lịch giảng dạy được lấy từ bảng Calendar trên Google Sheet (script sync-schedule.gs).'),
+      editor ? 'Chưa có buổi học nào. Bấm “+ Thêm lịch” để nhập lịch giảng.' : 'Chưa có buổi học nào.'),
   });
+  return cal;
 }
 
 // Tải file Excel lịch tháng (máy chủ dựng, khổ A4 nằm ngang) về máy
