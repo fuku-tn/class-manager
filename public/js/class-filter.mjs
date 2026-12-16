@@ -56,6 +56,8 @@ function displayAssignment(a, cls) {
 export function assignmentLabel(a, cls, { short = false } = {}) {
   const d = displayAssignment(a, cls);
   if (d.kind === 'capstone') return short ? 'CP' : 'Capstone';
+  // Final Test: cột chỉ có điểm (kind mini, seq riêng để không đụng "Mini Project N" của file Excel) — hiện đúng tên
+  if (d.kind === 'mini' && a.title === 'Final Test') return short ? 'FT' : 'Final Test';
   return `${d.kind === 'mini' ? 'MP' : 'HW'}${d.seq}`;
 }
 // Sắp cột: HW → Mini Project → Capstone (theo bài hiển thị)
