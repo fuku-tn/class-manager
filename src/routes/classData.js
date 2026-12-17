@@ -611,6 +611,70 @@ module.exports = (db) => {
     res.json({ ok: true, ...out });
   });
 
+  // Gõ điểm NHIỀU ô một lần (popup "Nhập điểm nhanh" như Excel): items = [{ enrollment_id, assignment_id, score, expected }].
+  // Cùng quy tắc với PUT /scores: gõ tay trên hết, 0–10, expected chống đè; ô lỗi/đã bị người khác đổi thì BỎ QUA riêng ô đó (trả trong "skipped"), các ô còn lại vẫn ghi — một transaction.
+  router.put('/scores/batch', async (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!items || !items.length) throw httpError(400, 'Chưa có điểm nào để lưu');
+    if (items.length > 3000) throw httpError(400, 'Tối đa 3000 ô mỗi lần lưu');
+    const parse = (v) => {
+      if (v == null || String(v).trim() === '') return null;
+      const n = Number(String(v).trim().replace(',', '.'));
+      if (!Number.isFinite(n) || n < 0 || n > 10) throw httpError(400, 'Điểm phải là số từ 0 đến 10');
+      return Math.round(n * 100) / 100;
+    };
+    const rows = new Map();   // "enr:asg" → { enr, asg, score, expected } (ô trùng thì lấy ô sau)
+    for (const it of items) {
+      const enr = id(it?.enrollment_id); const asg = id(it?.assignment_id);
+      if (!enr || !asg) throw httpError(400, 'Có ô thiếu học viên hoặc bài tập');
+      rows.set(`${enr}:${asg}`, { enr, asg, score: parse(it.score), expected: parse(it.expected) });
+    }
+    const list = [...rows.values()];
+    const out = await db.tx(async (t) => {
+      const okEnr = new Set((await t.all('select id from enrollments where class_id = $1 and id = any($2::bigint[])', [req.cls.id, [...new Set(list.map((x) => x.enr))]])).map((x) => x.id));
+      const okAsg = new Set((await t.all('select id from assignments where class_id = $1 and id = any($2::bigint[])', [req.cls.id, [...new Set(list.map((x) => x.asg))]])).map((x) => x.id));
+      if (list.some((x) => !okEnr.has(x.enr) || !okAsg.has(x.asg))) throw httpError(404, 'Có học viên hoặc bài tập không thuộc lớp này');
+      const curRows = await t.all(`select hs.enrollment_id, hs.assignment_id, hs.score::float8 as score, hs.manual from homework_scores hs
+        join unnest($1::bigint[], $2::bigint[]) as k(e, a) on k.e = hs.enrollment_id and k.a = hs.assignment_id for update of hs`,
+      [list.map((x) => x.enr), list.map((x) => x.asg)]);
+      const cur = new Map(curRows.map((r) => [`${r.enrollment_id}:${r.assignment_id}`, r]));
+      const up = []; const del = []; const skipped = [];
+      for (const x of list) {
+        const c = cur.get(`${x.enr}:${x.asg}`);
+        const base = { enrollment_id: x.enr, assignment_id: x.asg, current: { score: c?.score ?? null, manual: !!c?.manual } };
+        if ((c?.score ?? null) !== x.expected) { skipped.push({ ...base, reason: 'changed' }); continue; }
+        if (x.score === null) {
+          if (!c) continue;
+          if (!c.manual) { skipped.push({ ...base, reason: 'excel' }); continue; }
+          del.push(x);
+        } else if (c && c.score === x.score && c.manual) continue;
+        else up.push(x);
+      }
+      if (up.length) await t.run(`insert into homework_scores (enrollment_id, assignment_id, score, manual, updated_by)
+        select e, a, s, true, $4 from unnest($1::bigint[], $2::bigint[], $3::numeric[]) as k(e, a, s)
+        on conflict (enrollment_id, assignment_id) do update set score = excluded.score, manual = true, updated_by = excluded.updated_by, updated_at = now()`,
+      [up.map((x) => x.enr), up.map((x) => x.asg), up.map((x) => x.score), req.user.id]);
+      if (del.length) await t.run('delete from homework_scores hs using unnest($1::bigint[], $2::bigint[]) as k(e, a) where hs.enrollment_id = k.e and hs.assignment_id = k.a',
+        [del.map((x) => x.enr), del.map((x) => x.asg)]);
+      const touched = [...new Set([...up, ...del].map((x) => x.enr))];
+      const mine = touched.length ? await t.all('select enrollment_id, score::float8 as score from homework_scores where enrollment_id = any($1::bigint[])', [touched]) : [];
+      const by = new Map();
+      for (const r of mine) { if (!by.has(r.enrollment_id)) by.set(r.enrollment_id, []); by.get(r.enrollment_id).push(r.score); }
+      const all = await t.all('select hs.score::float8 as score from homework_scores hs join enrollments x on x.id = hs.enrollment_id where x.class_id = $1', [req.cls.id]);
+      return {
+        saved: up.length + del.length,
+        cells: [...up.map((x) => ({ enrollment_id: x.enr, assignment_id: x.asg, score: x.score, manual: true })), ...del.map((x) => ({ enrollment_id: x.enr, assignment_id: x.asg, score: null, manual: false }))],
+        avgs: Object.fromEntries(touched.map((e) => [e, averageScore(by.get(e) ?? [])])),
+        class_avg: averageScore(all.map((x) => x.score)), has_scores: all.length > 0, skipped,
+      };
+    });
+    if (out.saved) {
+      await realtime.publish(req.cls.id, { kind: 'scores' });
+      await gradSync.safe(gradSync.syncClass(db, req.cls.id));
+    }
+    res.json({ ok: true, ...out });
+  });
+
   // ---------- Bài tập ----------
   router.get('/submissions', async (req, res) => {
     const data = await loadClassData(db, req.cls.id);

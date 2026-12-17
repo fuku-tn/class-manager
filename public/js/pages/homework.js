@@ -1,6 +1,7 @@
 import { get, put } from '../api.js';
 import { h, toast, pct, formModal, fmtWhen, fmtScore } from '../ui.js';
 import { startLive, LIVE_LABEL } from '../live.js';
+import { openScoreGrid } from './score-grid.js';
 import { classDisplayName, norm, assignmentLabel, sortAssignments } from '../class-filter.mjs';
 
 const SHORT = { submitted: '✓' };
@@ -159,6 +160,21 @@ export async function renderHomework({ cls, state }) {
     }
   }
 
+  // Kết quả "Nhập điểm nhanh": cập nhật các ô điểm đã đổi tại chỗ (không dựng lại bảng) + điểm TB
+  function applyBatch(res) {
+    const rowOf = new Map(data.rows.map((r) => [r.enrollment_id, r]));
+    for (const c of res.cells) {
+      applyScore(c.enrollment_id, c.assignment_id, c.score == null ? null : { score: c.score, manual: c.manual }, res.avgs?.[c.enrollment_id]);
+      const row = rowOf.get(c.enrollment_id); const btn = buttons.get(key(c.enrollment_id, c.assignment_id));
+      if (row && btn) { paint(btn, row.cells[c.assignment_id], c.enrollment_id, c.assignment_id); flash(btn); }
+      refreshAvgCell(c.enrollment_id);
+    }
+    if (sc) { sc.class_avg = res.class_avg; sc.has_scores = !!res.has_scores; paintSummary(); }
+    paintCounts();
+  }
+  const quickBtn = hasScores && !readOnly ? h('button', { type: 'button', class: 'primary', title: 'Gõ điểm nhiều học viên một lần như Excel, rồi bấm xác nhận một lần',
+    onclick: () => openScoreGrid({ cls, base, rows: data.rows, assignments: data.assignments, scoreAt, isManual: (enr, aid) => !!scoreOf.get(enr)?.scores?.[aid]?.manual, onSaved: applyBatch }) }, 'Nhập điểm nhanh') : null;
+
   function renderBody() {
     const q = norm(search.value).trim(); // không phân biệt hoa/thường và dấu tiếng Việt
     buttons.clear(); rateCells.clear(); avgCells.clear();
@@ -253,7 +269,7 @@ export async function renderHomework({ cls, state }) {
       h('span', { class: 'muted' }, (readOnly ? '· Tài khoản khách chỉ xem ' : '') + '· ★ = có làm Challenge · Có điểm = tự tính là đã nộp'
         + (hasScores ? ' · Số trong ô = điểm (thang 10, bấm ô để gõ điểm) · Bấm "Điểm TB" để sắp xếp' : '') + ' · Rê chuột để xem ai đã cập nhật')),
     summaryEl,
-    h('div', { class: 'toolbar' }, search, modeChips),
+    h('div', { class: 'toolbar' }, search, modeChips, quickBtn),
     h('div', { class: 'table-wrap' }, h('table', {}, head, body)));
 
   startLive({
