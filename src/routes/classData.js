@@ -675,6 +675,22 @@ module.exports = (db) => {
     res.json({ ok: true, ...out });
   });
 
+  // Xuất Excel CHỈ ĐIỂM của lớp (chủ dự án 17/12/2026). Quyền như GET /scores: khách/lớp chỉ-xem 403.
+  router.get('/homework/export', async (req, res) => {
+    if (req.user.role === 'guest') return res.status(403).json({ error: 'Tài khoản khách không xuất được điểm' });
+    const data = await loadClassData(db, req.cls.id);
+    const stats = computeEnrollmentStats(data);
+    const { buildHomeworkWorkbook } = require('../services/homeworkExport');   // nạp khi dùng: exceljs không tốn bộ nhớ lúc khởi động
+    const name = req.cls.short_code || req.cls.code;
+    const buf = await buildHomeworkWorkbook(data, stats, { title: `ĐIỂM BÀI TẬP — ${name}`, program: req.cls.program, shortCode: req.cls.short_code, averageScore });
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="diem-${String(name).replace(/[^A-Za-z0-9._-]/g, '_')}.xlsx"`,
+      'Cache-Control': 'no-store',
+    });
+    res.send(Buffer.from(buf));
+  });
+
   // ---------- Bài tập ----------
   router.get('/submissions', async (req, res) => {
     const data = await loadClassData(db, req.cls.id);

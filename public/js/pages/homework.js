@@ -175,6 +175,19 @@ export async function renderHomework({ cls, state }) {
   const quickBtn = hasScores && !readOnly ? h('button', { type: 'button', class: 'primary', title: 'Gõ điểm nhiều học viên một lần như Excel, rồi bấm xác nhận một lần',
     onclick: () => openScoreGrid({ cls, base, rows: data.rows, assignments: data.assignments, scoreAt, isManual: (enr, aid) => !!scoreOf.get(enr)?.scores?.[aid]?.manual, onSaved: applyBatch }) }, 'Nhập điểm nhanh') : null;
 
+  // Tải file Excel chỉ có điểm (máy chủ dựng)
+  const exportBtn = hasScores ? h('button', { type: 'button', title: 'Tải bảng điểm của lớp ra file Excel' }, 'Xuất Excel') : null;
+  exportBtn?.addEventListener('click', async () => {
+    exportBtn.disabled = true;
+    try {
+      const res = await fetch(`${base}/homework/export`, { credentials: 'same-origin' });
+      if (!res.ok) { let msg = `Lỗi ${res.status}`; try { msg = (await res.json()).error || msg; } catch { /* không có body */ } throw new Error(msg); }
+      const a = h('a', { href: URL.createObjectURL(await res.blob()), download: `diem-${cls.short_code || cls.code}.xlsx` });
+      document.body.append(a); a.click(); a.remove();
+      toast('Đã tải file Excel điểm');
+    } catch (e) { toast(e.message, true); } finally { exportBtn.disabled = false; }
+  });
+
   function renderBody() {
     const q = norm(search.value).trim(); // không phân biệt hoa/thường và dấu tiếng Việt
     buttons.clear(); rateCells.clear(); avgCells.clear();
@@ -269,7 +282,7 @@ export async function renderHomework({ cls, state }) {
       h('span', { class: 'muted' }, (readOnly ? '· Tài khoản khách chỉ xem ' : '') + '· ★ = có làm Challenge · Có điểm = tự tính là đã nộp'
         + (hasScores ? ' · Số trong ô = điểm (thang 10, bấm ô để gõ điểm) · Bấm "Điểm TB" để sắp xếp' : '') + ' · Rê chuột để xem ai đã cập nhật')),
     summaryEl,
-    h('div', { class: 'toolbar' }, search, modeChips, quickBtn),
+    h('div', { class: 'toolbar' }, search, modeChips, quickBtn, exportBtn),
     h('div', { class: 'table-wrap' }, h('table', {}, head, body)));
 
   startLive({
